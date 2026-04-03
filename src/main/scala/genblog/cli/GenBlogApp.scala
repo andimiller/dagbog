@@ -3,6 +3,7 @@ package genblog.cli
 import cats.effect.*
 import com.monovore.decline.Opts
 import com.monovore.decline.effect.*
+import fs2.concurrent.Topic
 import genblog.{GenBlog, SiteBuilder, SiteConfig}
 import java.nio.file.Path
 
@@ -40,10 +41,12 @@ abstract class GenBlogApp(
       case Command.Watch(common, server) =>
         val cfg = config.copy(sourceDir = common.sourceDir, outputDir = common.outputDir)
         val outPath = Path.of(cfg.outputDir).toAbsolutePath.normalize
-        GenBlog.build(cfg)(rules) *>
-          IO.println(s"Serving at http://${server.host}:${server.port}") *>
-          DevServer.serve(outPath, server.host, server.port).use { _ =>
-            IO.println("Watching for changes...") *>
-              Watcher.watchAndRebuild(cfg, rules).compile.drain
-          }.as(ExitCode.Success)
+        Topic[IO, Unit].flatMap { topic =>
+          GenBlog.build(cfg)(rules) *>
+            IO.println(s"Serving at http://${server.host}:${server.port}") *>
+            DevServer.serve(outPath, server.host, server.port, Some(topic)).use { _ =>
+              IO.println("Watching for changes...") *>
+                Watcher.watchAndRebuild(cfg, rules, Some(topic)).compile.drain
+            }.as(ExitCode.Success)
+        }
     }

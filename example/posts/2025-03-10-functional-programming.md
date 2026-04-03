@@ -1,5 +1,5 @@
 ---
-title: Why Functional Programming
+title: Why Functional Programming?
 tags: scala, functional programming
 og-description: A brief case for functional programming in Scala
 ---
