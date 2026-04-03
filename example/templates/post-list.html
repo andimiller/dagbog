@@ -1,0 +1,8 @@
+<ul class="post-list">
+$for(posts)$
+  <li>
+    <a href="$url$">$title$</a>
+    $if(og-description)$<span class="description"> - $og-description$</span>$endif$
+  </li>
+$endfor$
+</ul>

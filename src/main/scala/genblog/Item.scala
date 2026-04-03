@@ -1,0 +1,4 @@
+package genblog
+
+case class Item[A](identifier: String, body: A, metadata: Metadata):
+  def mapBody[B](f: A => B): Item[B] = copy(body = f(body))

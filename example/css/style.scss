@@ -1,0 +1,92 @@
+$bg: #1a1a2e;
+$fg: #e0e0e0;
+$accent: #64b5f6;
+$code-bg: #16213e;
+$max-width: 720px;
+
+body {
+  background: $bg;
+  color: $fg;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.6;
+  max-width: $max-width;
+  margin: 0 auto;
+  padding: 1rem 2rem;
+}
+
+nav {
+  padding: 1rem 0;
+  border-bottom: 1px solid #333;
+  margin-bottom: 2rem;
+
+  a {
+    color: $accent;
+    text-decoration: none;
+    margin-right: 1.5rem;
+    font-weight: 600;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
+
+a {
+  color: $accent;
+}
+
+h1, h2, h3 {
+  color: #fff;
+}
+
+.date {
+  color: #888;
+  font-size: 0.9rem;
+}
+
+.tags {
+  margin-top: 2rem;
+  font-size: 0.9rem;
+  color: #888;
+}
+
+.post-list {
+  list-style: none;
+  padding: 0;
+
+  li {
+    margin-bottom: 0.5rem;
+  }
+
+  .description {
+    color: #888;
+    font-size: 0.9rem;
+  }
+}
+
+code {
+  background: $code-bg;
+  padding: 0.15em 0.3em;
+  border-radius: 3px;
+  font-size: 0.9em;
+}
+
+pre {
+  background: $code-bg;
+  padding: 1rem;
+  border-radius: 5px;
+  overflow-x: auto;
+
+  code {
+    padding: 0;
+    background: none;
+  }
+}
+
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid #333;
+  color: #666;
+  font-size: 0.85rem;
+}

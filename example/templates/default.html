@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>$title$ - Example Blog</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <nav>
+    <a href="/">Home</a>
+    <a href="/posts.html">Archive</a>
+  </nav>
+  <main>
+    $if(hide-title)$$else$<h1>$title$</h1>$endif$
+    $if(date)$<p class="date">$date$</p>$endif$
+    $body$
+  </main>
+  <footer>
+    <p>Built with <a href="https://github.com/andimiller/genblog">genblog</a></p>
+  </footer>
+</body>
+</html>
