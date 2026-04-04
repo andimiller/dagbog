@@ -21,12 +21,12 @@ object Context:
 
     def combine(x: Context, y: Context): Context = new Context:
       def lookup(key: String, item: Item[String]): IO[Option[ContextValue]] =
-        x.lookup(key, item).flatMap:
-          case some @ Some(_) => IO.pure(some)
-          case None           => y.lookup(key, item)
+        x.lookup(key, item)
+          .flatMap:
+            case some @ Some(_) => IO.pure(some)
+            case None           => y.lookup(key, item)
 
-  extension (ctx: Context)
-    def |+|(other: Context): Context = Monoid[Context].combine(ctx, other)
+  extension (ctx: Context) def |+|(other: Context): Context = Monoid[Context].combine(ctx, other)
 
   /** A constant string field */
   def const(key: String, value: String): Context = new Context:
@@ -48,10 +48,10 @@ object Context:
     def lookup(key: String, item: Item[String]): IO[Option[ContextValue]] =
       key match
         case "body" => IO.pure(Some(ContextValue.StringVal(item.body)))
-        case "url" =>
+        case "url"  =>
           val url = "/" + item.identifier
           IO.pure(Some(ContextValue.StringVal(url)))
-        case other =>
+        case other  =>
           item.metadata.get(other) match
             case Some(MetaValue.Str(v))  => IO.pure(Some(ContextValue.StringVal(v)))
             case Some(MetaValue.Bool(v)) => IO.pure(Some(ContextValue.BoolVal(v)))
@@ -63,14 +63,14 @@ object Context:
     def lookup(key: String, item: Item[String]): IO[Option[ContextValue]] =
       if key != field then IO.pure(None)
       else
-        val filename = item.identifier.split('/').last
+        val filename    = item.identifier.split('/').last
         val datePattern = """^(\d{4}-\d{2}-\d{2})-.*""".r
         filename match
           case datePattern(dateStr) =>
-            val date = LocalDate.parse(dateStr, DateTimeFormatter.ISO_LOCAL_DATE)
+            val date      = LocalDate.parse(dateStr, DateTimeFormatter.ISO_LOCAL_DATE)
             val formatted = date.format(DateTimeFormatter.ofPattern(format))
             IO.pure(Some(ContextValue.StringVal(formatted)))
-          case _ =>
+          case _                    =>
             IO.pure(None)
 
   /** Tags field: renders tag links as HTML */
@@ -81,9 +81,9 @@ object Context:
         item.metadata.getString("tags") match
           case Some(tagsStr) =>
             val tagList = tagsStr.split(",").map(_.trim).filter(_.nonEmpty).toList
-            val links = tagList.map { tag =>
+            val links   = tagList.map { tag =>
               val url = tags.tagUrl(tag)
               s"""<a title="All pages tagged '$tag'." href="$url">$tag</a>"""
             }
             IO.pure(Some(ContextValue.StringVal(links.mkString(", "))))
-          case None => IO.pure(None)
+          case None          => IO.pure(None)

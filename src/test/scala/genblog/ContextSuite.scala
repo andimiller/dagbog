@@ -43,8 +43,8 @@ class ContextSuite extends CatsEffectSuite:
   }
 
   test("context monoid combines left-first") {
-    val ctx1 = Context.const("title", "From Left")
-    val ctx2 = Context.const("title", "From Right")
+    val ctx1     = Context.const("title", "From Left")
+    val ctx2     = Context.const("title", "From Right")
     val combined = ctx1 |+| ctx2
     combined.lookup("title", emptyItem).map { result =>
       assertEquals(result, Some(ContextValue.StringVal("From Left")))
@@ -52,8 +52,8 @@ class ContextSuite extends CatsEffectSuite:
   }
 
   test("context monoid falls through to right") {
-    val ctx1 = Context.const("title", "Title")
-    val ctx2 = Context.const("name", "Name")
+    val ctx1     = Context.const("title", "Title")
+    val ctx2     = Context.const("name", "Name")
     val combined = ctx1 |+| ctx2
     combined.lookup("name", emptyItem).map { result =>
       assertEquals(result, Some(ContextValue.StringVal("Name")))
@@ -62,7 +62,7 @@ class ContextSuite extends CatsEffectSuite:
 
   test("dateFromFilename extracts date") {
     val item = Item("posts/2023-03-28-my-post.html", "", Metadata.empty)
-    val ctx = Context.dateFromFilename("date", "yyyy-MM-dd")
+    val ctx  = Context.dateFromFilename("date", "yyyy-MM-dd")
     ctx.lookup("date", item).map { result =>
       assertEquals(result, Some(ContextValue.StringVal("2023-03-28")))
     }
@@ -70,7 +70,7 @@ class ContextSuite extends CatsEffectSuite:
 
   test("dateFromFilename returns None for non-matching filename") {
     val item = Item("posts/my-post.html", "", Metadata.empty)
-    val ctx = Context.dateFromFilename("date", "yyyy-MM-dd")
+    val ctx  = Context.dateFromFilename("date", "yyyy-MM-dd")
     ctx.lookup("date", item).map { result =>
       assertEquals(result, None)
     }
@@ -78,7 +78,7 @@ class ContextSuite extends CatsEffectSuite:
 
   test("dateFromFilename returns None for wrong key") {
     val item = Item("posts/2023-03-28-my-post.html", "", Metadata.empty)
-    val ctx = Context.dateFromFilename("date", "yyyy-MM-dd")
+    val ctx  = Context.dateFromFilename("date", "yyyy-MM-dd")
     ctx.lookup("other", item).map { result =>
       assertEquals(result, None)
     }
@@ -87,13 +87,13 @@ class ContextSuite extends CatsEffectSuite:
   test("list context provides ListVal") {
     val posts = List(
       Item("a.html", "A", Metadata.empty),
-      Item("b.html", "B", Metadata.empty),
+      Item("b.html", "B", Metadata.empty)
     )
-    val ctx = Context.list("posts", Context.default, posts)
+    val ctx   = Context.list("posts", Context.default, posts)
     ctx.lookup("posts", emptyItem).map {
       case Some(ContextValue.ListVal(items, _)) =>
         assertEquals(items.length, 2)
-      case other => fail(s"Expected ListVal, got $other")
+      case other                                => fail(s"Expected ListVal, got $other")
     }
   }
 
@@ -108,12 +108,12 @@ class ContextSuite extends CatsEffectSuite:
     val meta = Metadata(Map("tags" -> MetaValue.Str("scala, cats")))
     val item = Item("test.html", "", meta)
     val tags = Tags(Map("scala" -> Nil, "cats" -> Nil), "tags/*.html")
-    val ctx = Context.tagsField("tags", tags)
+    val ctx  = Context.tagsField("tags", tags)
     ctx.lookup("tags", item).map {
       case Some(ContextValue.StringVal(html)) =>
         assert(html.contains("""<a title="All pages tagged 'scala'."""), s"Got: $html")
         assert(html.contains("""href="/tags/scala.html"""), s"Got: $html")
         assert(html.contains("""<a title="All pages tagged 'cats'."""), s"Got: $html")
-      case other => fail(s"Expected StringVal with HTML links, got $other")
+      case other                              => fail(s"Expected StringVal with HTML links, got $other")
     }
   }

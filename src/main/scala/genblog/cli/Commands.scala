@@ -6,12 +6,12 @@ import com.monovore.decline.*
 
 case class CommonOpts(
     sourceDir: String,
-    outputDir: String,
+    outputDir: String
 )
 
 case class ServerOpts(
     host: Host,
-    port: Port,
+    port: Port
 )
 
 enum Command:
@@ -19,6 +19,7 @@ enum Command:
   case Serve(common: CommonOpts, server: ServerOpts)
   case Clean(common: CommonOpts)
   case Watch(common: CommonOpts, server: ServerOpts)
+  case Graph()
 
 object Commands:
   private val sourceOpt: Opts[String] =
@@ -65,4 +66,7 @@ object Commands:
       (commonOpts, serverOpts).mapN(Command.Watch.apply)
     )
 
-  val all: Opts[Command] = build orElse serve orElse clean orElse watch
+  val graph: Opts[Command] =
+    Opts.subcommand("graph", "Print Mermaid flowchart of the site rules")(Opts(Command.Graph()))
+
+  val all: Opts[Command] = build orElse serve orElse clean orElse watch orElse graph

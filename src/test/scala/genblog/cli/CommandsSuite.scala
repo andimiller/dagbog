@@ -10,7 +10,7 @@ class CommandsSuite extends munit.FunSuite:
     val result = cmd.parse(List("build"))
     assertEquals(
       result,
-      Right(Command.Build(CommonOpts(".", "_site"))),
+      Right(Command.Build(CommonOpts(".", "_site")))
     )
   }
 
@@ -18,7 +18,7 @@ class CommandsSuite extends munit.FunSuite:
     val result = cmd.parse(List("build", "-s", "/src", "-o", "/out"))
     assertEquals(
       result,
-      Right(Command.Build(CommonOpts("/src", "/out"))),
+      Right(Command.Build(CommonOpts("/src", "/out")))
     )
   }
 
@@ -29,9 +29,9 @@ class CommandsSuite extends munit.FunSuite:
       Right(
         Command.Serve(
           CommonOpts(".", "_site"),
-          ServerOpts(Host.fromString("127.0.0.1").get, Port.fromInt(8080).get),
+          ServerOpts(Host.fromString("127.0.0.1").get, Port.fromInt(8080).get)
         )
-      ),
+      )
     )
   }
 
@@ -42,9 +42,9 @@ class CommandsSuite extends munit.FunSuite:
       Right(
         Command.Serve(
           CommonOpts(".", "_site"),
-          ServerOpts(Host.fromString("0.0.0.0").get, Port.fromInt(3000).get),
+          ServerOpts(Host.fromString("0.0.0.0").get, Port.fromInt(3000).get)
         )
-      ),
+      )
     )
   }
 
@@ -55,9 +55,9 @@ class CommandsSuite extends munit.FunSuite:
       Right(
         Command.Watch(
           CommonOpts("/path", "/out"),
-          ServerOpts(Host.fromString("127.0.0.1").get, Port.fromInt(9090).get),
+          ServerOpts(Host.fromString("127.0.0.1").get, Port.fromInt(9090).get)
         )
-      ),
+      )
     )
   }
 
@@ -65,11 +65,16 @@ class CommandsSuite extends munit.FunSuite:
     val result = cmd.parse(List("clean"))
     assertEquals(
       result,
-      Right(Command.Clean(CommonOpts(".", "_site"))),
+      Right(Command.Clean(CommonOpts(".", "_site")))
     )
   }
 
   test("reject invalid port") {
     val result = cmd.parse(List("serve", "--port", "99999"))
     assert(result.isLeft)
+  }
+
+  test("parse graph") {
+    val result = cmd.parse(List("graph"))
+    assertEquals(result, Right(Command.Graph()))
   }

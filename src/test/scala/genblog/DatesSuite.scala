@@ -13,14 +13,14 @@ class DatesSuite extends FunSuite:
   test("yearsSince with year-month format") {
     val result = Dates.processString("{yearsSince(2013-06)}")
     assert(result.isDefined)
-    val years = result.get.toInt
+    val years  = result.get.toInt
     assert(years >= 10, s"Expected at least 10 years, got $years")
   }
 
   test("yearsSince with full date") {
     val result = Dates.processString("{yearsSince(2000-01-01)}")
     assert(result.isDefined)
-    val years = result.get.toInt
+    val years  = result.get.toInt
     assert(years >= 24, s"Expected at least 24 years, got $years")
   }
 
@@ -38,14 +38,14 @@ class DatesSuite extends FunSuite:
     import io.circe.syntax.*
     import io.circe.Json
 
-    val input = Json.obj(
+    val input    = Json.obj(
       "t" -> Json.fromString("Str"),
-      "c" -> Json.fromString("{today()}"),
+      "c" -> Json.fromString("{today()}")
     )
-    val result = Dates.processPandocJson(input)
+    val result   = Dates.processPandocJson(input)
     val expected = Json.obj(
       "t" -> Json.fromString("Str"),
-      "c" -> Json.fromString(LocalDate.now().toString),
+      "c" -> Json.fromString(LocalDate.now().toString)
     )
     assertEquals(result, expected)
   }
@@ -53,9 +53,9 @@ class DatesSuite extends FunSuite:
   test("processPandocJson preserves non-matching Str nodes") {
     import io.circe.Json
 
-    val input = Json.obj(
+    val input  = Json.obj(
       "t" -> Json.fromString("Str"),
-      "c" -> Json.fromString("hello world"),
+      "c" -> Json.fromString("hello world")
     )
     val result = Dates.processPandocJson(input)
     assertEquals(result, input)
@@ -64,15 +64,17 @@ class DatesSuite extends FunSuite:
   test("processPandocJson recurses into arrays") {
     import io.circe.Json
 
-    val strNode = Json.obj(
+    val strNode  = Json.obj(
       "t" -> Json.fromString("Str"),
-      "c" -> Json.fromString("{today()}"),
+      "c" -> Json.fromString("{today()}")
     )
-    val input = Json.arr(strNode)
-    val result = Dates.processPandocJson(input)
-    val expected = Json.arr(Json.obj(
-      "t" -> Json.fromString("Str"),
-      "c" -> Json.fromString(LocalDate.now().toString),
-    ))
+    val input    = Json.arr(strNode)
+    val result   = Dates.processPandocJson(input)
+    val expected = Json.arr(
+      Json.obj(
+        "t" -> Json.fromString("Str"),
+        "c" -> Json.fromString(LocalDate.now().toString)
+      )
+    )
     assertEquals(result, expected)
   }

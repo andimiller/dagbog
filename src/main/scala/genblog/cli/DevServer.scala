@@ -23,19 +23,18 @@ object DevServer:
       outputDir: Path,
       host: Host,
       port: Port,
-      reloadTopic: Option[Topic[IO, Unit]] = None,
+      reloadTopic: Option[Topic[IO, Unit]] = None
   ): Resource[IO, Server] =
     given LoggerFactory[IO] = Slf4jFactory.create[IO]
-    val files = fileService[IO](FileService.Config(outputDir.toString))
+    val files               = fileService[IO](FileService.Config(outputDir.toString))
 
     val httpApp = reloadTopic match
       case Some(topic) =>
-        val sse = HttpRoutes.of[IO] {
-          case GET -> Root / "_livereload" =>
-            Ok(topic.subscribe(10).map(_ => ServerSentEvent(Some("reload"))))
+        val sse = HttpRoutes.of[IO] { case GET -> Root / "_livereload" =>
+          Ok(topic.subscribe(10).map(_ => ServerSentEvent(Some("reload"))))
         }
         (sse <+> injectLiveReload(files)).orNotFound
-      case None =>
+      case None        =>
         files.orNotFound
 
     EmberServerBuilder
@@ -52,7 +51,7 @@ object DevServer:
         if isHtml then
           response.as[String].map { body =>
             val injected = body.replace("</body>", s"$liveReloadScript</body>")
-            val bytes = injected.getBytes("UTF-8")
+            val bytes    = injected.getBytes("UTF-8")
             response
               .withBodyStream(Stream.chunk(fs2.Chunk.array(bytes)))
               .putHeaders(`Content-Length`.unsafeFromLong(bytes.length.toLong))

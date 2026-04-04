@@ -9,7 +9,7 @@ object Pandoc:
       from: String = "markdown+pipe_tables+yaml_metadata_block",
       to: String = "html",
       filters: List[String] = Nil,
-      jsonFilters: List[String] = Nil,
+      jsonFilters: List[String] = Nil
   )
 
   val defaultOptions: Options = Options()
@@ -21,7 +21,7 @@ object Pandoc:
         options.filters.flatMap(f => List("--filter", f)) ++
         options.jsonFilters.flatMap(f => List("--filter", f))
 
-      val pb = new ProcessBuilder(cmd*)
+      val pb      = new ProcessBuilder(cmd*)
       pb.redirectErrorStream(false)
       val process = pb.start()
 
@@ -37,7 +37,6 @@ object Pandoc:
       val stderr = new String(process.getErrorStream.readAllBytes(), StandardCharsets.UTF_8)
 
       val exitCode = process.waitFor()
-      if exitCode != 0 then
-        throw new RuntimeException(s"pandoc failed (exit $exitCode): $stderr")
+      if exitCode != 0 then throw new RuntimeException(s"pandoc failed (exit $exitCode): $stderr")
       stdout
     }

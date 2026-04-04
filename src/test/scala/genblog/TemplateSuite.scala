@@ -32,7 +32,7 @@ class TemplateSuite extends CatsEffectSuite:
     assert(result.isRight)
     result match
       case Right(List(TemplateExpr.Literal("Hello "), TemplateExpr.Variable("name"), TemplateExpr.Literal("!"))) => ()
-      case other => fail(s"Unexpected: $other")
+      case other                                                                                                 => fail(s"Unexpected: $other")
   }
 
   test("parse if-endif") {
@@ -40,7 +40,7 @@ class TemplateSuite extends CatsEffectSuite:
     assert(result.isRight)
     result match
       case Right(List(TemplateExpr.If("draft", List(TemplateExpr.Literal("DRAFT")), Nil))) => ()
-      case other => fail(s"Unexpected: $other")
+      case other                                                                           => fail(s"Unexpected: $other")
   }
 
   test("parse if-else-endif") {
@@ -48,7 +48,7 @@ class TemplateSuite extends CatsEffectSuite:
     assert(result.isRight)
     result match
       case Right(List(TemplateExpr.If("draft", List(TemplateExpr.Literal("DRAFT")), List(TemplateExpr.Literal("PUBLISHED"))))) => ()
-      case other => fail(s"Unexpected: $other")
+      case other                                                                                                               => fail(s"Unexpected: $other")
   }
 
   test("parse for-endfor") {
@@ -57,7 +57,7 @@ class TemplateSuite extends CatsEffectSuite:
     result match
       case Right(List(TemplateExpr.For("posts", body, None))) =>
         assert(body.nonEmpty)
-      case other => fail(s"Unexpected: $other")
+      case other                                              => fail(s"Unexpected: $other")
   }
 
   test("parse for with separator") {
@@ -65,7 +65,7 @@ class TemplateSuite extends CatsEffectSuite:
     assert(result.isRight)
     result match
       case Right(List(TemplateExpr.For("tags", _, Some(_)))) => ()
-      case other => fail(s"Unexpected: $other")
+      case other                                             => fail(s"Unexpected: $other")
   }
 
   test("parse body") {
@@ -79,7 +79,7 @@ class TemplateSuite extends CatsEffectSuite:
     assert(result.isRight)
     result match
       case Right(List(TemplateExpr.Partial("templates/post-list.html"))) => ()
-      case other => fail(s"Unexpected: $other")
+      case other                                                         => fail(s"Unexpected: $other")
   }
 
   test("parse escaped dollar") {
@@ -87,7 +87,7 @@ class TemplateSuite extends CatsEffectSuite:
     assert(result.isRight)
     result match
       case Right(List(TemplateExpr.Literal("cost is "), TemplateExpr.Literal("$"), TemplateExpr.Literal("5"))) => ()
-      case other => fail(s"Unexpected: $other")
+      case other                                                                                               => fail(s"Unexpected: $other")
   }
 
   test("parse hyphenated variable") {
@@ -102,7 +102,7 @@ class TemplateSuite extends CatsEffectSuite:
   }
 
   test("render variable from context") {
-    val ctx = Context.const("title", "Hello World")
+    val ctx   = Context.const("title", "Hello World")
     val exprs = Template.parse("Title: $title$").toOption.get
     Template.render(exprs, ctx, emptyItem, noPartials).map { result =>
       assertEquals(result, "Title: Hello World")
@@ -110,7 +110,7 @@ class TemplateSuite extends CatsEffectSuite:
   }
 
   test("render body") {
-    val item = Item("test.html", "<p>Hello</p>", Metadata.empty)
+    val item  = Item("test.html", "<p>Hello</p>", Metadata.empty)
     val exprs = Template.parse("Content: $body$").toOption.get
     Template.render(exprs, Context.default, item, noPartials).map { result =>
       assertEquals(result, "Content: <p>Hello</p>")
@@ -118,7 +118,7 @@ class TemplateSuite extends CatsEffectSuite:
   }
 
   test("render if true branch") {
-    val ctx = Context.const("title", "Hello")
+    val ctx   = Context.const("title", "Hello")
     val exprs = Template.parse("$if(title)$YES$else$NO$endif$").toOption.get
     Template.render(exprs, ctx, emptyItem, noPartials).map { result =>
       assertEquals(result, "YES")
@@ -126,7 +126,7 @@ class TemplateSuite extends CatsEffectSuite:
   }
 
   test("render if false branch") {
-    val ctx = cats.Monoid[Context].empty
+    val ctx   = cats.Monoid[Context].empty
     val exprs = Template.parse("$if(title)$YES$else$NO$endif$").toOption.get
     Template.render(exprs, ctx, emptyItem, noPartials).map { result =>
       assertEquals(result, "NO")
@@ -134,7 +134,7 @@ class TemplateSuite extends CatsEffectSuite:
   }
 
   test("render if with bool false") {
-    val ctx = Context.constBool("draft", false)
+    val ctx   = Context.constBool("draft", false)
     val exprs = Template.parse("$if(draft)$DRAFT$else$PUBLISHED$endif$").toOption.get
     Template.render(exprs, ctx, emptyItem, noPartials).map { result =>
       assertEquals(result, "PUBLISHED")
@@ -144,9 +144,9 @@ class TemplateSuite extends CatsEffectSuite:
   test("render for loop") {
     val posts = List(
       Item("a.html", "", Metadata(Map("title" -> MetaValue.Str("Post A")))),
-      Item("b.html", "", Metadata(Map("title" -> MetaValue.Str("Post B")))),
+      Item("b.html", "", Metadata(Map("title" -> MetaValue.Str("Post B"))))
     )
-    val ctx = Context.list("posts", Context.default, posts)
+    val ctx   = Context.list("posts", Context.default, posts)
     val exprs = Template.parse("$for(posts)$[$title$]$endfor$").toOption.get
     Template.render(exprs, ctx, emptyItem, noPartials).map { result =>
       assertEquals(result, "[Post A][Post B]")
@@ -157,9 +157,9 @@ class TemplateSuite extends CatsEffectSuite:
     val posts = List(
       Item("a.html", "", Metadata(Map("title" -> MetaValue.Str("A")))),
       Item("b.html", "", Metadata(Map("title" -> MetaValue.Str("B")))),
-      Item("c.html", "", Metadata(Map("title" -> MetaValue.Str("C")))),
+      Item("c.html", "", Metadata(Map("title" -> MetaValue.Str("C"))))
     )
-    val ctx = Context.list("items", Context.default, posts)
+    val ctx   = Context.list("items", Context.default, posts)
     val exprs = Template.parse("$for(items)$$title$$sep$, $endfor$").toOption.get
     Template.render(exprs, ctx, emptyItem, noPartials).map { result =>
       assertEquals(result, "A, B, C")
@@ -167,7 +167,7 @@ class TemplateSuite extends CatsEffectSuite:
   }
 
   test("render missing variable as empty string") {
-    val ctx = cats.Monoid[Context].empty
+    val ctx   = cats.Monoid[Context].empty
     val exprs = Template.parse("Hello $name$!").toOption.get
     Template.render(exprs, ctx, emptyItem, noPartials).map { result =>
       assertEquals(result, "Hello !")
@@ -178,10 +178,10 @@ class TemplateSuite extends CatsEffectSuite:
     val loadPartial: String => IO[List[TemplateExpr]] = {
       case "templates/footer.html" =>
         IO.pure(Template.parse("<footer>$title$</footer>").toOption.get)
-      case other => IO.raiseError(new RuntimeException(s"Unknown partial: $other"))
+      case other                   => IO.raiseError(new RuntimeException(s"Unknown partial: $other"))
     }
-    val ctx = Context.const("title", "My Site")
-    val exprs = Template.parse("""Main $partial("templates/footer.html")$""").toOption.get
+    val ctx                                           = Context.const("title", "My Site")
+    val exprs                                         = Template.parse("""Main $partial("templates/footer.html")$""").toOption.get
     Template.render(exprs, ctx, emptyItem, loadPartial).map { result =>
       assertEquals(result, "Main <footer>My Site</footer>")
     }
@@ -189,7 +189,7 @@ class TemplateSuite extends CatsEffectSuite:
 
   test("parse the actual default.html template structure") {
     val template = """<title>$if(hide-title)$Andi Miller$else$$title$ - Andi Miller$endif$</title>"""
-    val result = Template.parse(template)
+    val result   = Template.parse(template)
     assert(result.isRight, s"Parse failed: $result")
   }
 
@@ -201,12 +201,12 @@ class TemplateSuite extends CatsEffectSuite:
         |<li>$date$ - <a href="$url$">$title$</a></li>
         |$endif$
         |$endfor$""".stripMargin
-    val result = Template.parse(template)
+    val result   = Template.parse(template)
     assert(result.isRight, s"Parse failed: $result")
   }
 
   test("parse sitemap.xml nested if-else-endif") {
     val template = "$if(updated)$$updated$$else$$if(date)$$date$$else$$if(today)$$today$$endif$$endif$$endif$"
-    val result = Template.parse(template)
+    val result   = Template.parse(template)
     assert(result.isRight, s"Parse failed: $result")
   }

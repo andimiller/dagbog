@@ -5,7 +5,7 @@ import cats.effect.IO
 /** Tag index: maps tag names to the posts that have that tag */
 case class Tags(
     tagMap: Map[String, List[Item[String]]],
-    capturePattern: String,
+    capturePattern: String
 ):
   /** Get the output URL for a tag page */
   def tagUrl(tag: String): String =
@@ -25,6 +25,6 @@ object Tags:
           tags.foldLeft(acc) { (a, tag) =>
             a.updated(tag, a.getOrElse(tag, Nil) :+ item)
           }
-        case None => acc
+        case None          => acc
     }
     Tags(tagMap, capturePattern)

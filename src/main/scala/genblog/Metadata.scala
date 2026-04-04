@@ -12,14 +12,20 @@ enum MetaValue:
 case class Metadata(fields: Map[String, MetaValue]):
   def get(key: String): Option[MetaValue] = fields.get(key)
 
-  def getString(key: String): Option[String] = fields.get(key).collect:
-    case MetaValue.Str(v) => v
+  def getString(key: String): Option[String] = fields
+    .get(key)
+    .collect:
+      case MetaValue.Str(v) => v
 
-  def getList(key: String): Option[List[String]] = fields.get(key).collect:
-    case MetaValue.Lst(v) => v
+  def getList(key: String): Option[List[String]] = fields
+    .get(key)
+    .collect:
+      case MetaValue.Lst(v) => v
 
-  def getBool(key: String): Option[Boolean] = fields.get(key).collect:
-    case MetaValue.Bool(v) => v
+  def getBool(key: String): Option[Boolean] = fields
+    .get(key)
+    .collect:
+      case MetaValue.Bool(v) => v
 
 object Metadata:
   val empty: Metadata = Metadata(Map.empty)
@@ -30,12 +36,12 @@ object Metadata:
     lines match
       case "---" :: rest =>
         rest.indexOf("---") match
-          case -1 => IO.pure((empty, content))
+          case -1     => IO.pure((empty, content))
           case endIdx =>
             val yamlBlock = rest.take(endIdx).mkString("\n")
-            val body = rest.drop(endIdx + 1).mkString("\n")
+            val body      = rest.drop(endIdx + 1).mkString("\n")
             parseYaml(yamlBlock).map(m => (m, body))
-      case _ => IO.pure((empty, content))
+      case _             => IO.pure((empty, content))
 
   private def parseYaml(yaml: String): IO[Metadata] =
     IO.fromEither(yamlParser.parse(yaml)).map { json =>
@@ -44,20 +50,16 @@ object Metadata:
           obj.toMap.flatMap { (key, value) =>
             jsonToMetaValue(value).map(key -> _)
           }
-        case None => Map.empty[String, MetaValue]
+        case None      => Map.empty[String, MetaValue]
       Metadata(fields)
     }
 
   private def jsonToMetaValue(json: Json): Option[MetaValue] =
-    if json.isString then
-      json.asString.map(MetaValue.Str(_))
-    else if json.isBoolean then
-      json.asBoolean.map(MetaValue.Bool(_))
+    if json.isString then json.asString.map(MetaValue.Str(_))
+    else if json.isBoolean then json.asBoolean.map(MetaValue.Bool(_))
     else if json.isArray then
       json.asArray.map { arr =>
         MetaValue.Lst(arr.flatMap(_.asString).toList)
       }
-    else if json.isNumber then
-      json.asNumber.map(n => MetaValue.Str(n.toString))
-    else
-      None
+    else if json.isNumber then json.asNumber.map(n => MetaValue.Str(n.toString))
+    else None

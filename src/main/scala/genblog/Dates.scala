@@ -11,8 +11,8 @@ import java.nio.charset.StandardCharsets
 
 /** Pandoc JSON filter that replaces {yearsSince(date)} and {today()} in Str elements.
   *
-  * This is the Scala replacement for dates.py. It can be used as a standalone pandoc filter
-  * (reading JSON from stdin, writing to stdout) or invoked programmatically.
+  * This is the Scala replacement for dates.py. It can be used as a standalone pandoc filter (reading JSON from stdin, writing to stdout) or
+  * invoked programmatically.
   */
 object Dates:
   private val pattern = """\{(.*)\}""".r
@@ -21,22 +21,20 @@ object Dates:
   private val functions: Map[String, Option[String] => String] = Map(
     "yearsSince" -> { arg =>
       val dateStr = arg.getOrElse(throw new RuntimeException("yearsSince requires an argument"))
-      val then_ = parseFlexibleDate(dateStr)
-      val now = LocalDate.now()
-      val years = ChronoUnit.YEARS.between(then_, now)
+      val then_   = parseFlexibleDate(dateStr)
+      val now     = LocalDate.now()
+      val years   = ChronoUnit.YEARS.between(then_, now)
       years.toString
     },
-    "today" -> { _ =>
+    "today"      -> { _ =>
       LocalDate.now().toString
-    },
+    }
   )
 
   private def parseFlexibleDate(s: String): LocalDate =
     val parts = s.split("-")
-    if parts.length == 2 then
-      YearMonth.parse(s, DateTimeFormatter.ofPattern("yyyy-MM")).atDay(1)
-    else
-      LocalDate.parse(s)
+    if parts.length == 2 then YearMonth.parse(s, DateTimeFormatter.ofPattern("yyyy-MM")).atDay(1)
+    else LocalDate.parse(s)
 
   /** Process a single string, returning the replacement if it matches a function call */
   def processString(text: String): Option[String] =
@@ -46,12 +44,11 @@ object Dates:
         val name = expr.stripSuffix("()")
         functions.get(name).map(_.apply(None))
       else if expr.contains("(") && expr.endsWith(")") then
-        val idx = expr.indexOf('(')
+        val idx  = expr.indexOf('(')
         val name = expr.substring(0, idx)
-        val arg = expr.substring(idx + 1, expr.length - 1)
+        val arg  = expr.substring(idx + 1, expr.length - 1)
         functions.get(name).map(_.apply(Some(arg)))
-      else
-        None
+      else None
     }
 
   /** Process pandoc JSON AST, replacing Str elements that match function calls */
@@ -66,10 +63,9 @@ object Dates:
               processString(text) match
                 case Some(replacement) =>
                   Json.obj("t" -> Json.fromString("Str"), "c" -> Json.fromString(replacement))
-                case None => Json.fromJsonObject(obj.mapValues(processPandocJson))
-            case None => Json.fromJsonObject(obj.mapValues(processPandocJson))
-        else
-          Json.fromJsonObject(obj.mapValues(processPandocJson)),
+                case None              => Json.fromJsonObject(obj.mapValues(processPandocJson))
+            case None       => Json.fromJsonObject(obj.mapValues(processPandocJson))
+        else Json.fromJsonObject(obj.mapValues(processPandocJson)),
     )
 
   /** Run as a pandoc JSON filter: read JSON from stdin, process, write to stdout */
@@ -79,6 +75,6 @@ object Dates:
       case Right(json) =>
         val processed = processPandocJson(json)
         System.out.write(processed.noSpaces.getBytes(StandardCharsets.UTF_8))
-      case Left(err) =>
+      case Left(err)   =>
         System.err.println(s"Failed to parse pandoc JSON: $err")
         System.exit(1)
