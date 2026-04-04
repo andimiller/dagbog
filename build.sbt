@@ -1,6 +1,6 @@
-lazy val genblog = (project in file("."))
+lazy val dagbog = (project in file("."))
   .settings(
-    name         := "genblog",
+    name         := "dagbog",
     organization := "net.andimiller",
     version      := "0.1.0-SNAPSHOT",
     scalaVersion := "3.3.4",

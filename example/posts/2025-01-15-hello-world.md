@@ -5,12 +5,12 @@ og-description: An introductory post for the example blog
 ---
 
 Welcome to the example blog! This is a minimal site built with
-[genblog](https://github.com/andimiller/genblog), a static site generator
+[dagbog](https://github.com/andimiller/dagbog), a static site generator
 library for Scala 3.
 
-## What is genblog?
+## What is dagbog?
 
-genblog is a Hakyll-inspired static site generator that uses:
+dagbog is a Hakyll-inspired static site generator that uses:
 
 - **cats-effect** for composable IO
 - **cats-parse** for template parsing

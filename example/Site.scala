@@ -2,15 +2,15 @@
 #!nix-shell -i "scala-cli shebang" -p scala-cli pandoc sass coursier
 
 //> using scala 3.3.4
-//> using dep net.andimiller::genblog:0.1.0-SNAPSHOT
+//> using dep net.andimiller::dagbog:0.1.0-SNAPSHOT
 //> using dep ch.qos.logback:logback-classic:1.5.6
 
 import cats.effect.IO
 import cats.syntax.all.*
-import genblog.*
-import genblog.cli.GenBlogApp
+import net.andimiller.dagbog.*
+import net.andimiller.dagbog.cli.DagbogApp
 
-object Site extends GenBlogApp("blog", "Example Blog"):
+object Site extends DagbogApp("blog", "Example Blog"):
 
   def rules: SiteEnv ?=> SiteRules.Builder[Unit] = for
     // Build tag index from posts
