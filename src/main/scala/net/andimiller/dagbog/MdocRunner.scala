@@ -41,9 +41,10 @@ object MdocRunner:
                        List("--in", config.inputFile.toString, "--out", config.outputDir.toString)
 
                      val pb       = new ProcessBuilder(cmd*)
-                     pb.inheritIO()
+                     pb.redirectErrorStream(true)
                      val process  = pb.start()
+                     val output   = new String(process.getInputStream.readAllBytes(), StandardCharsets.UTF_8)
                      val exitCode = process.waitFor()
-                     if exitCode != 0 then throw new RuntimeException(s"mdoc failed (exit $exitCode)")
+                     if exitCode != 0 then throw new RuntimeException(s"mdoc failed (exit $exitCode):\n$output")
                    }
     yield ()

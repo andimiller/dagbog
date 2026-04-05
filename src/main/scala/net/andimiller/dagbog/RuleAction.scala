@@ -22,6 +22,7 @@ object RuleAction:
 
   case class BuildTags(glob: String, capturePattern: String) extends RuleAction
 
-  case class TagsRules(
+  case class CreateTagPages(
+      tagsRef: String,
       handler: (Tags, String, List[Item[String]]) => IO[Item[String]]
   ) extends RuleAction

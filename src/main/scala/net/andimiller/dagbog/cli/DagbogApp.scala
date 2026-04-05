@@ -42,8 +42,10 @@ abstract class DagbogApp(
         IO.println(Dagbog.graph(rules(using dummySiteEnv))).as(ExitCode.Success)
 
       case Command.Watch(common, server) =>
-        val cfg     = config.copy(sourceDir = common.sourceDir, outputDir = common.outputDir)
-        val outPath = Path(cfg.outputDir).absolute.normalize
+        val cfg           = config.copy(sourceDir = common.sourceDir, outputDir = common.outputDir)
+        val outPath       = Path(cfg.outputDir).absolute.normalize
+        val graph         = SiteRules.buildGraph(rules(using dummySiteEnv))
+        val inputPatterns = Dagbog.collectInputPatterns(graph)
         Topic[IO, Unit].flatMap { topic =>
           Dagbog.build(cfg)(rules) *>
             IO.println(s"Serving at http://${server.host}:${server.port}") *>
@@ -51,9 +53,9 @@ abstract class DagbogApp(
               .serve(outPath, server.host, server.port, Some(topic))
               .use { _ =>
                 IO.println("Watching for changes...") *>
-                  Watcher.watchAndRebuild(cfg, Dagbog.build(cfg)(rules), Some(topic)).compile.drain
+                  Watcher.watchAndRebuild(cfg, Dagbog.build(cfg)(rules), Some(topic), inputPatterns)
+                    .compile.drain.background.useForever
               }
-              .as(ExitCode.Success)
         }
     }
 

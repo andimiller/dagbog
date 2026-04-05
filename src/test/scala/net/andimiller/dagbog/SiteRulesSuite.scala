@@ -6,10 +6,12 @@ import fs2.Stream
 import fs2.io.file.{Files, Path}
 import munit.CatsEffectSuite
 import net.andimiller.hedgehogs.dag.visitor.DagVisitor
+import org.typelevel.log4cats.slf4j.Slf4jLogger
 
 class SiteRulesSuite extends CatsEffectSuite:
 
-  private val files = Files[IO]
+  private val files  = Files[IO]
+  private val logger = Slf4jLogger.getLogger[IO]
 
   private def withTempDirs(f: (Path, Path) => IO[Unit]): IO[Unit] =
     (files.tempDirectory, files.tempDirectory).tupled.use { (src, out) =>
@@ -33,16 +35,16 @@ class SiteRulesSuite extends CatsEffectSuite:
     assert(graph.nodes.contains("match_0"))
   }
 
-  test("builder produces correct nodes and edges for buildTags + tagsRules") {
+  test("builder produces correct nodes and edges for buildTags + createTagPages") {
     val builder = for
       tags <- SiteRules.buildTags("posts/*", "tags/*.html")
-      _    <- SiteRules.tagsRules(tags)((_, _, _) => IO.pure(Item("", "", Metadata.empty)))
+      _    <- SiteRules.createTagPages(tags)()((_, _, _) => IO.pure(Item("", "", Metadata.empty)))
     yield ()
     val graph   = SiteRules.buildGraph(builder)
     assertEquals(graph.nodes.size, 2)
     assert(graph.nodes.contains("buildTags_0"))
-    assert(graph.nodes.contains("tagsRules_1"))
-    assert(graph.edges.contains(("buildTags_0", "tagsRules_1")))
+    assert(graph.nodes.contains("createTagPages_1"))
+    assert(graph.edges.contains(("buildTags_0", "createTagPages_1")))
   }
 
   test("builder produces edge from loadAll to create") {
@@ -92,7 +94,7 @@ class SiteRulesSuite extends CatsEffectSuite:
                        _ <- SiteRules.match_("b.txt")(Route.Identity, Compiler.copy)
                      yield ()
                    }
-        visitor  = new SiteRulesVisitor(runtime)
+        visitor  = new SiteRulesVisitor(runtime, logger)
         _       <- DagVisitor.runConcurrent(visitor)(graph)
         a       <- readFile(out, "a.txt")
         b       <- readFile(out, "b.txt")
@@ -117,7 +119,7 @@ class SiteRulesSuite extends CatsEffectSuite:
                                 }
                      yield ()
                    }
-        visitor  = new SiteRulesVisitor(runtime)
+        visitor  = new SiteRulesVisitor(runtime, logger)
         _       <- DagVisitor.runConcurrent(visitor)(graph)
         content <- readFile(out, "count.html")
       yield assertEquals(content, "2 posts")
@@ -138,7 +140,7 @@ class SiteRulesSuite extends CatsEffectSuite:
                        _ <- SiteRules.match_("c.txt")(Route.Identity, Compiler.copy)
                      yield ()
                    }
-        visitor  = new SiteRulesVisitor(runtime)
+        visitor  = new SiteRulesVisitor(runtime, logger)
         // No edges = all 3 should run concurrently
         _       <- DagVisitor.runConcurrent(visitor)(graph)
         a       <- readFile(out, "a.txt")
@@ -156,7 +158,7 @@ class SiteRulesSuite extends CatsEffectSuite:
   test("renderMermaid produces valid output for DAG graph") {
     val builder = for
       tags  <- SiteRules.buildTags("posts/*", "tags/*.html")
-      _     <- SiteRules.tagsRules(tags)((_, _, _) => IO.pure(Item("", "", Metadata.empty)))
+      _     <- SiteRules.createTagPages(tags)()((_, _, _) => IO.pure(Item("", "", Metadata.empty)))
       posts <- SiteRules.loadAll("posts/*")
       _     <- SiteRules.create("posts.html")(posts)(p => IO.pure(Item("posts.html", "", Metadata.empty)))
       _     <- SiteRules.match_("css/*.scss")(Route.SetExtension("css"), Compiler.copy)
@@ -165,7 +167,7 @@ class SiteRulesSuite extends CatsEffectSuite:
     val mermaid = SiteRules.renderMermaid(graph)
     assert(mermaid.contains("flowchart"), s"Expected flowchart header, got:\n$mermaid")
     assert(mermaid.contains("buildTags"), s"Expected buildTags node, got:\n$mermaid")
-    assert(mermaid.contains("tagsRules"), s"Expected tagsRules node, got:\n$mermaid")
+    assert(mermaid.contains("createTagPages"), s"Expected createTagPages node, got:\n$mermaid")
     assert(mermaid.contains("loadAll"), s"Expected loadAll node, got:\n$mermaid")
     assert(mermaid.contains("create"), s"Expected create node, got:\n$mermaid")
     assert(mermaid.contains("match"), s"Expected match node, got:\n$mermaid")
@@ -184,7 +186,7 @@ class SiteRulesSuite extends CatsEffectSuite:
                        _ <- SiteRules.match_("a.txt")(Route.Identity, Compiler.copy)
                      yield ()
                    }
-        visitor  = new SiteRulesVisitor(runtime)
+        visitor  = new SiteRulesVisitor(runtime, logger)
         result  <- DagVisitor.runConcurrent(visitor)(graph).attempt
       yield
         assert(result.isLeft, "Expected clash error")
@@ -209,7 +211,7 @@ class SiteRulesSuite extends CatsEffectSuite:
                                 }
                      yield ()
                    }
-        visitor  = new SiteRulesVisitor(runtime)
+        visitor  = new SiteRulesVisitor(runtime, logger)
         _       <- DagVisitor.runConcurrent(visitor)(graph)
         content <- readFile(out, "index.html")
       yield assertEquals(content, "posts/hello.html,posts/world.html")
@@ -232,7 +234,7 @@ class SiteRulesSuite extends CatsEffectSuite:
                                  }
                      yield ()
                    }
-        visitor  = new SiteRulesVisitor(runtime)
+        visitor  = new SiteRulesVisitor(runtime, logger)
         _       <- DagVisitor.runConcurrent(visitor)(graph)
         content <- readFile(out, "all.html")
       yield assertEquals(content, "extras/b.html,posts/a.html")
@@ -322,6 +324,111 @@ class SiteRulesSuite extends CatsEffectSuite:
       SiteRules.match_("*.txt")(Route.Identity, Compiler.copy).void
     }
     Dagbog.checkBinaries(graph).assert
+  }
+
+  // --- Input pattern collection tests ---
+
+  test("collectInputPatterns extracts globs from Match, LoadAll, BuildTags") {
+    val builder = for
+      _ <- SiteRules.match_("posts/*.md")(Route.SetExtension("html"), Compiler.copy)
+      _ <- SiteRules.loadAll("data/*.json")
+      _ <- SiteRules.buildTags("posts/*.md", "tags/*.html")
+    yield ()
+    val graph    = SiteRules.buildGraph(builder)
+    val patterns = Dagbog.collectInputPatterns(graph)
+    assert(patterns.contains("posts/*.md"))
+    assert(patterns.contains("data/*.json"))
+  }
+
+  test("collectInputPatterns includes template paths and derived directory globs") {
+    val builder = for
+      tags <- SiteRules.buildTags("posts/*.md", "tags/*.html")
+      _    <- SiteRules.match_("posts/*.md")(tags)(
+                Route.SetExtension("html"),
+                Compiler.copy,
+                List("templates/post.html", "templates/default.html"),
+                (_: Tags) => Context.default
+              )
+    yield ()
+    val graph    = SiteRules.buildGraph(builder)
+    val patterns = Dagbog.collectInputPatterns(graph)
+    assert(patterns.contains("templates/post.html"))
+    assert(patterns.contains("templates/default.html"))
+    assert(patterns.contains("templates/*"))
+  }
+
+  test("collectInputPatterns excludes non-input fields like capturePattern") {
+    val builder = for
+      _ <- SiteRules.buildTags("posts/*.md", "tags/*.html")
+    yield ()
+    val graph    = SiteRules.buildGraph(builder)
+    val patterns = Dagbog.collectInputPatterns(graph)
+    assert(!patterns.contains("tags/*.html"))
+  }
+
+  // --- Tags.remap tests ---
+
+  test("Tags.remap replaces items using lookup map") {
+    val item1 = Item("posts/a.md", "body a", Metadata.empty)
+    val item2 = Item("posts/b.md", "body b", Metadata.empty)
+    val tags  = Tags(Map("scala" -> List(item1, item2)), "tags/*.html")
+
+    val routed1 = Item("posts/a.html", "compiled a", Metadata.empty, sourceIdentifier = Some("posts/a.md"))
+    val lookup  = Map("posts/a.md" -> routed1)
+
+    val remapped = tags.remap(lookup)
+    assertEquals(remapped.tagMap("scala").head.identifier, "posts/a.html")
+    assertEquals(remapped.tagMap("scala")(1).identifier, "posts/b.md") // not in lookup, unchanged
+  }
+
+  test("Tags.remap preserves tags with no matching routed items") {
+    val item1 = Item("posts/a.md", "body", Metadata.empty)
+    val tags  = Tags(Map("scala" -> List(item1)), "tags/*.html")
+
+    val remapped = tags.remap(Map.empty)
+    assertEquals(remapped.tagMap("scala").head.identifier, "posts/a.md")
+  }
+
+  // --- sourceIdentifier flow tests ---
+
+  test("createTagPages with match refs remaps items to routed identifiers") {
+    withTempDirs { (src, out) =>
+      for
+        _       <- writeFile(src, "posts/a.md", "---\ntitle: A\ntags: scala\n---\nbody a")
+        _       <- writeFile(src, "posts/b.md", "---\ntitle: B\ntags: scala\n---\nbody b")
+        runtime <- SiteRuntime.create(src, out)
+        graph    = SiteRules.buildGraph {
+                     for
+                       tags  <- SiteRules.buildTags("posts/*.md", "tags/*.html")
+                       posts <- SiteRules.match_("posts/*.md")(Route.SetExtension("html"), Compiler.copy)
+                       _     <- SiteRules.createTagPages(tags)(posts) { (_, tag, items) =>
+                                  val ids = items.map(_.identifier).sorted.mkString(",")
+                                  IO.pure(Item(s"tags/$tag.html", ids, Metadata.empty))
+                                }
+                     yield ()
+                   }
+        visitor  = new SiteRulesVisitor(runtime, logger)
+        _       <- DagVisitor.runConcurrent(visitor)(graph)
+        content <- readFile(out, "tags/scala.html")
+      yield
+        // Items should have .html identifiers from the routed match results
+        assert(content.contains("posts/a.html"), s"Expected .html identifiers, got: $content")
+        assert(content.contains("posts/b.html"), s"Expected .html identifiers, got: $content")
+    }
+  }
+
+  test("createTagPages with match refs produces edges from all deps") {
+    val builder = for
+      tags  <- SiteRules.buildTags("posts/*", "tags/*.html")
+      a     <- SiteRules.match_("posts/*")(Route.SetExtension("html"), Compiler.copy)
+      b     <- SiteRules.match_("extras/*")(Route.SetExtension("html"), Compiler.copy)
+      _     <- SiteRules.createTagPages(tags)(a, b)((_, _, _) => IO.pure(Item("", "", Metadata.empty)))
+    yield ()
+    val graph   = SiteRules.buildGraph(builder)
+    assertEquals(graph.nodes.size, 4)
+    assert(graph.edges.contains(("buildTags_0", "createTagPages_3")))
+    assert(graph.edges.contains(("match_1", "createTagPages_3")))
+    assert(graph.edges.contains(("match_2", "createTagPages_3")))
   }
 
   test("checkBinaries fails for missing binary") {

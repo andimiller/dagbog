@@ -63,14 +63,15 @@ object SiteRules:
       _  <- addNode(id, RuleAction.BuildTags(glob, capturePattern))
     yield id
 
-  /** Generate tag pages, depends on buildTags result */
-  def tagsRules(tags: Ref[Tags])(
+  /** Generate tag pages, depends on buildTags result and optionally on match results */
+  def createTagPages(tags: Ref[Tags])(matchResults: Ref[List[Item[String]]]*)(
       handler: (Tags, String, List[Item[String]]) => IO[Item[String]]
   ): Builder[Ref[Unit]] =
     for
-      id <- nextId("tagsRules")
-      _  <- addNode(id, RuleAction.TagsRules(handler))
+      id <- nextId("createTagPages")
+      _  <- addNode(id, RuleAction.CreateTagPages(tags, handler))
       _  <- addEdge(tags, id)
+      _  <- matchResults.toList.traverse_(dep => addEdge(dep, id))
     yield id
 
   /** Load all items matching a glob (producer) */
@@ -132,16 +133,16 @@ object SiteRules:
       defaultNode = MermaidShape.Square
     )
 
-  private def actionLabel(action: RuleAction): String = action match
+  private[dagbog] def actionLabel(action: RuleAction): String = action match
     case RuleAction.Match(glob, _, _, _, _, _) => s"match $glob"
     case RuleAction.Create(path, _)            => s"create $path"
     case RuleAction.LoadAll(glob)              => s"loadAll $glob"
     case RuleAction.BuildTags(glob, _)         => s"buildTags $glob"
-    case RuleAction.TagsRules(_)               => "tagsRules"
+    case RuleAction.CreateTagPages(_, _)             => "createTagPages"
 
   private def actionShape(action: RuleAction): MermaidShape = action match
     case _: RuleAction.Match     => MermaidShape.Hexagon
     case _: RuleAction.Create    => MermaidShape.Hexagon
     case _: RuleAction.LoadAll   => MermaidShape.Round
     case _: RuleAction.BuildTags => MermaidShape.Round
-    case _: RuleAction.TagsRules => MermaidShape.Hexagon
+    case _: RuleAction.CreateTagPages => MermaidShape.Hexagon

@@ -15,6 +15,12 @@ case class Tags(
   /** All tag names */
   def allTags: List[String] = tagMap.keys.toList.sorted
 
+  /** Replace items in tagMap with routed versions, keyed by sourceIdentifier */
+  def remap(routedItems: Map[String, Item[String]]): Tags =
+    copy(tagMap = tagMap.map { case (tag, items) =>
+      tag -> items.map(item => routedItems.getOrElse(item.identifier, item))
+    })
+
 object Tags:
   /** Build a tag index from items matching a glob pattern */
   def build(items: List[Item[String]], capturePattern: String): Tags =

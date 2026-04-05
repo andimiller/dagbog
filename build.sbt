@@ -22,6 +22,8 @@ lazy val dagbog = (project in file("."))
       "net.andimiller" %% "hedgehogs-core"        % "0.4.4",
       "net.andimiller" %% "hedgehogs-mermaid"     % "0.4.4",
       "net.andimiller" %% "hedgehogs-dag-visitor" % "0.4.4",
+      "com.lihaoyi"    %% "fansi"                 % "0.5.0",
+      "org.typelevel"  %% "log4cats-noop"         % "2.7.0",
       "org.typelevel"  %% "munit-cats-effect"     % "2.0.0"   % Test
     )
   )

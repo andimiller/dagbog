@@ -6,7 +6,7 @@ mdoc-deps:
   - org.typelevel::cats-effect:3.5.7
 ---
 
-Cats Effect provides a powerful `IO` monad for describing effectful computations purely.
+[Cats Effect](https://typelevel.org/cats-effect/) provides a powerful `IO` monad for modelling effectful computations purely.
 
 ## Pure Values
 

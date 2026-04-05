@@ -95,7 +95,7 @@ class SiteRuntime private (
                    for
                      item     <- loadItem(relPath)
                      compiled <- compiler.run(item)
-                     routed    = compiled.copy(identifier = outRelPath)
+                     routed    = compiled.copy(identifier = outRelPath, sourceIdentifier = Some(relPath))
                      _        <- storeItem(relPath, routed)
                      _        <- claimOutput(outRelPath, rule)
                      _        <- writeOutput(outRelPath, routed.body)
@@ -130,10 +130,10 @@ class SiteRuntime private (
                  }
     yield Tags.build(items, capturePattern)
 
-  def runTagsRules(tags: Tags, handler: (String, List[Item[String]]) => IO[Item[String]]): IO[Unit] =
+  def runCreateTagPages(tags: Tags, handler: (String, List[Item[String]]) => IO[Item[String]]): IO[Unit] =
     tags.tagMap.toList.traverse_ { case (tag, posts) =>
       val outRelPath = tags.tagUrl(tag).stripPrefix("/")
-      val rule       = s"tagsRules(${tags.capturePattern})"
+      val rule       = s"createTagPages(${tags.capturePattern})"
       for
         item <- handler(tag, posts)
         _    <- storeItem(outRelPath, item)
