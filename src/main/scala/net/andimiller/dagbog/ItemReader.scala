@@ -16,6 +16,13 @@ object ItemReader:
         parsed  <- Metadata.parse(content)
       yield parsed
 
+  given ItemReader[FrontmatterString] with
+    def read(path: Path)(using files: Files[IO]): IO[(Metadata, FrontmatterString)] =
+      for
+        content <- files.readUtf8(path).compile.string
+        parsed  <- Metadata.parse(content)
+      yield (parsed._1, FrontmatterString(content))
+
   given ItemReader[ByteVector] with
     def read(path: Path)(using files: Files[IO]): IO[(Metadata, ByteVector)] =
       for bytes <- files.readAll(path).compile.to(Chunk)

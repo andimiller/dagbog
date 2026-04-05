@@ -102,4 +102,10 @@ object Site extends DagbogApp("blog", "Example Blog"):
 
     // Copy images as binary (no deps, runs in parallel)
     _ <- SiteRules.matchWith("images/*")(Route.Identity, Compiler.copy[ByteVector])
+
+    // CV: markdown with frontmatter -> PDF via pandoc
+    _ <- SiteRules.matchWith[FrontmatterString, ByteVector]("cv.md")(
+      Route.SetExtension("pdf"),
+      Compiler.pandoc(Pandoc.Options(to = "pdf"))
+    )
   yield ()

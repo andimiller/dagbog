@@ -1,5 +1,7 @@
 # dagbog
 
+**dagbog** — Danish for "diary", literally *dag* (day) + *bog* (book). Also a nod to how it builds your site as a **DAG** (directed acyclic graph).
+
 A [Hakyll](https://jaspervdj.be/hakyll/)-inspired static site generator for Scala 3.
 
 ## What is dagbog?

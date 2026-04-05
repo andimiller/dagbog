@@ -14,6 +14,11 @@ object ItemWriter:
       path.parent.fold(IO.unit)(files.createDirectories(_)) >>
         Stream.emit(content).through(files.writeUtf8(path)).compile.drain
 
+  given ItemWriter[FrontmatterString] with
+    def write(path: Path, content: FrontmatterString)(using files: Files[IO]): IO[Unit] =
+      path.parent.fold(IO.unit)(files.createDirectories(_)) >>
+        Stream.emit(content.value).through(files.writeUtf8(path)).compile.drain
+
   given ItemWriter[ByteVector] with
     def write(path: Path, content: ByteVector)(using files: Files[IO]): IO[Unit] =
       path.parent.fold(IO.unit)(files.createDirectories(_)) >>

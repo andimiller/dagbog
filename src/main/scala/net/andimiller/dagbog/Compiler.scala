@@ -77,15 +77,34 @@ object Compiler:
   /** Create an item from a string body (for create rules) */
   def makeItem(body: String): Compiler[String, String] = (Set.empty, item => IO.pure(item.copy(body = body)))
 
-  /** Compile markdown to HTML via pandoc */
-  def pandoc(
+  /** Compile via pandoc, generic over input and output types. Uses temp files so pandoc can handle binary formats (e.g. PDF output). */
+  def pandoc[I, O](
       options: Pandoc.Options = Pandoc.defaultOptions
-  ): Compiler[String, String] =
+  )(using writer: ItemWriter[I], reader: ItemReader[O]): Compiler[I, O] =
     (
       Set("pandoc"),
       item =>
-        Pandoc.run(item.body, options).map { html =>
-          item.copy(body = html)
+        val files = Fs2Files[IO]
+        files.tempDirectory.use { tmpDir =>
+          val inputFile  = tmpDir / "input.md"
+          val outputFile = tmpDir / ("output." + options.to)
+          val cmd        = List("pandoc", "-f", options.from, "-t", options.to) ++
+            options.filters.flatMap(f => List("--filter", f)) ++
+            options.jsonFilters.flatMap(f => List("--filter", f)) ++
+            options.extraArgs ++
+            List(inputFile.toString, "-o", outputFile.toString)
+          for
+            _      <- writer.write(inputFile, item.body)(using files)
+            _      <- IO.blocking {
+                        val pb      = new ProcessBuilder(cmd*)
+                        pb.redirectErrorStream(false)
+                        val process = pb.start()
+                        val stderr  = new String(process.getErrorStream.readAllBytes(), StandardCharsets.UTF_8)
+                        val exitCode = process.waitFor()
+                        if exitCode != 0 then throw new RuntimeException(s"pandoc failed (exit $exitCode): $stderr")
+                      }
+            result <- reader.read(outputFile)(using files)
+          yield item.mapBody(_ => result._2)
         }
     )
 

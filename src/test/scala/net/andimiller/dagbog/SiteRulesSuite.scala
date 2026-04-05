@@ -309,13 +309,13 @@ class SiteRulesSuite extends CatsEffectSuite:
   }
 
   test("collectBinaries includes binaries from composed compilers via Monoid") {
-    val composed = Compiler.pandoc() |+| Compiler.copy
+    val composed = Compiler.pandoc[String, String]() |+| Compiler.copy
     assertEquals(composed.binaries, Set("pandoc"))
   }
 
   test("Compiler Monoid combines binaries from both sides") {
     import cats.syntax.all.*
-    val composed = Compiler.pandoc() |+| Compiler.pandoc()
+    val composed = Compiler.pandoc[String, String]() |+| Compiler.pandoc[String, String]()
     assertEquals(composed.binaries, Set("pandoc"))
   }
 
