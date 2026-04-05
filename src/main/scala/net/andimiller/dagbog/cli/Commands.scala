@@ -20,6 +20,7 @@ enum Command:
   case Clean(common: CommonOpts)
   case Watch(common: CommonOpts, server: ServerOpts)
   case Graph()
+  case UpdateShebang()
 
 object Commands:
   private val sourceOpt: Opts[String] =
@@ -69,4 +70,7 @@ object Commands:
   val graph: Opts[Command] =
     Opts.subcommand("graph", "Print Mermaid flowchart of the site rules")(Opts(Command.Graph()))
 
-  val all: Opts[Command] = build orElse serve orElse clean orElse watch orElse graph
+  val updateShebang: Opts[Command] =
+    Opts.subcommand("update-shebang", "Update nix-shell shebang packages")(Opts(Command.UpdateShebang()))
+
+  val all: Opts[Command] = build orElse serve orElse clean orElse watch orElse graph orElse updateShebang

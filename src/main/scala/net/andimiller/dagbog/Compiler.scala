@@ -81,8 +81,9 @@ object Compiler:
   def pandoc[I, O](
       options: Pandoc.Options = Pandoc.defaultOptions
   )(using writer: ItemWriter[I], reader: ItemReader[O]): Compiler[I, O] =
+    val bins = if options.to == "pdf" then Set("pandoc", "pdflatex") else Set("pandoc")
     (
-      Set("pandoc"),
+      bins,
       item =>
         val files = Fs2Files[IO]
         files.tempDirectory.use { tmpDir =>

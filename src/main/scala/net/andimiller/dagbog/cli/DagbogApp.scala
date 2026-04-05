@@ -23,6 +23,8 @@ abstract class DagbogApp(
 
   def functions: TemplateFunctions = Map.empty
 
+  def texlive: String = "texliveSmall"
+
   override def main: Opts[IO[ExitCode]] =
     Commands.all.map {
       case Command.Build(common) =>
@@ -42,6 +44,10 @@ abstract class DagbogApp(
 
       case Command.Graph() =>
         IO.println(Dagbog.graph(rules(using dummySiteEnv))).as(ExitCode.Success)
+
+      case Command.UpdateShebang() =>
+        val scriptFile = Path(System.getProperty("sun.java.command").split(" ").head.stripSuffix("$") + ".scala")
+        Dagbog.updateShebang(rules(using dummySiteEnv), scriptFile, texlive).as(ExitCode.Success)
 
       case Command.Watch(common, server) =>
         val cfg           = config.copy(sourceDir = common.sourceDir, outputDir = common.outputDir)

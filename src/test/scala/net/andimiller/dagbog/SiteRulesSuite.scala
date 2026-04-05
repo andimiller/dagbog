@@ -540,3 +540,49 @@ class SiteRulesSuite extends CatsEffectSuite:
     val action = RuleAction.MatchWith("images/*", Route.Identity, Set.empty, _ => IO.unit)
     assertEquals(SiteRules.actionLabel(action), "matchWith images/*")
   }
+
+  // --- resolveNixPackages tests ---
+
+  test("resolveNixPackages maps known binaries to nix packages") {
+    val result = Dagbog.resolveNixPackages(Set("pandoc", "sass", "cs"), "texliveSmall")
+    assertEquals(result, List("scala-cli", "coursier", "pandoc", "sass"))
+  }
+
+  test("resolveNixPackages maps pdflatex to texlive parameter") {
+    val result = Dagbog.resolveNixPackages(Set("pandoc", "pdflatex"), "texliveSmall")
+    assertEquals(result, List("scala-cli", "pandoc", "texliveSmall"))
+  }
+
+  test("resolveNixPackages uses custom texlive name") {
+    val result = Dagbog.resolveNixPackages(Set("pdflatex"), "texliveFull")
+    assertEquals(result, List("scala-cli", "texliveFull"))
+  }
+
+  test("resolveNixPackages passes unknown binaries through") {
+    val result = Dagbog.resolveNixPackages(Set("unknown-tool"), "texliveSmall")
+    assertEquals(result, List("scala-cli", "unknown-tool"))
+  }
+
+  test("resolveNixPackages always includes scala-cli first") {
+    val result = Dagbog.resolveNixPackages(Set.empty, "texliveSmall")
+    assertEquals(result, List("scala-cli"))
+  }
+
+  test("resolveNixPackages sorts packages alphabetically after scala-cli") {
+    val result = Dagbog.resolveNixPackages(Set("sass", "pandoc", "cs"), "texliveSmall")
+    assertEquals(result, List("scala-cli", "coursier", "pandoc", "sass"))
+  }
+
+  // --- pandoc PDF binary tracking ---
+
+  test("Compiler.pandoc tracks pdflatex when to=pdf") {
+    val compiler = Compiler.pandoc[String, String](Pandoc.Options(to = "pdf"))
+    assert(compiler.binaries.contains("pdflatex"))
+    assert(compiler.binaries.contains("pandoc"))
+  }
+
+  test("Compiler.pandoc does not track pdflatex when to=html") {
+    val compiler = Compiler.pandoc[String, String]()
+    assert(!compiler.binaries.contains("pdflatex"))
+    assert(compiler.binaries.contains("pandoc"))
+  }

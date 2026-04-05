@@ -1,5 +1,5 @@
 #!/usr/bin/env nix-shell
-#!nix-shell -i "scala-cli shebang" -p scala-cli pandoc sass coursier
+#!nix-shell -i "scala-cli shebang" -p scala-cli coursier pandoc sass texliveSmall
 
 //> using scala 3.3.4
 //> using dep net.andimiller::dagbog:0.1.0-SNAPSHOT

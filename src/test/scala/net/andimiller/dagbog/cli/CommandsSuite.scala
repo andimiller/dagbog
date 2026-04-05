@@ -78,3 +78,8 @@ class CommandsSuite extends munit.FunSuite:
     val result = cmd.parse(List("graph"))
     assertEquals(result, Right(Command.Graph()))
   }
+
+  test("parse update-shebang") {
+    val result = cmd.parse(List("update-shebang"))
+    assertEquals(result, Right(Command.UpdateShebang()))
+  }

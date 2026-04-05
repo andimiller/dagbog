@@ -4,6 +4,7 @@ import cats.effect.{IO, Ref}
 import cats.effect.std.Semaphore
 import cats.syntax.all.*
 import fs2.io.file.{Files, Path}
+import fs2.Stream
 import net.andimiller.dagbog.cli.{NodeStatus, ProgressDisplay, ProgressVisitor}
 import net.andimiller.hedgehogs.DataGraph
 import net.andimiller.hedgehogs.dag.visitor.DagVisitor
@@ -78,3 +79,44 @@ object Dagbog:
       case Nil     => IO.unit
       case missing => IO.raiseError(new RuntimeException(s"Missing required binaries: ${missing.sorted.mkString(", ")}"))
     }
+
+  private[dagbog] def resolveNixPackages(binaries: Set[String], texlive: String): List[String] =
+    val binToNix: Map[String, String] = Map(
+      "pandoc"   -> "pandoc",
+      "sass"     -> "sass",
+      "cs"       -> "coursier",
+      "pdflatex" -> texlive
+    )
+    val packages = binaries.map(b => binToNix.getOrElse(b, b))
+    "scala-cli" :: packages.toList.sorted
+
+  private val shebangPattern = """(#!nix-shell\s+-i\s+"[^"]+"\s+-p\s+)(.+)""".r
+
+  private def parseCurrentPackages(line: String): Option[List[String]] =
+    shebangPattern.findFirstMatchIn(line).map(_.group(2).trim.split("\\s+").toList)
+
+  def updateShebang(rules: SiteRules.Builder[Unit], filePath: Path, texlive: String): IO[Unit] =
+    val files      = Files[IO]
+    val graph      = SiteRules.buildGraph(rules)
+    val binaries   = collectBinaries(graph)
+    val newPackages = resolveNixPackages(binaries, texlive)
+    for
+      _       <- IO.println(s"Updating shebang in $filePath")
+      content <- files.readUtf8(filePath).compile.string
+      lines    = content.split("\n", -1).toList
+      idx      = lines.indexWhere(l => shebangPattern.matches(l))
+      _       <- if idx < 0 then IO.raiseError(new RuntimeException(s"No nix-shell shebang line found in $filePath"))
+                 else IO.unit
+      current  = parseCurrentPackages(lines(idx)).getOrElse(Nil)
+      _       <- IO.println(s"  current:  ${current.mkString(" ")}")
+      _       <- IO.println(s"  computed: ${newPackages.mkString(" ")}")
+      added    = newPackages.toSet -- current.toSet
+      removed  = current.toSet -- newPackages.toSet
+      _       <- IO.whenA(added.nonEmpty)(IO.println(s"  added:    ${added.toList.sorted.mkString(" ")}"))
+      _       <- IO.whenA(removed.nonEmpty)(IO.println(s"  removed:  ${removed.toList.sorted.mkString(" ")}"))
+      _       <- if current == newPackages then IO.println("  no changes")
+                 else
+                   val updated = lines.updated(idx, shebangPattern.replaceFirstIn(lines(idx), s"$$1${newPackages.mkString(" ")}"))
+                   Stream.emit(updated.mkString("\n")).through(files.writeUtf8(filePath)).compile.drain *>
+                     IO.println("  updated")
+    yield ()
