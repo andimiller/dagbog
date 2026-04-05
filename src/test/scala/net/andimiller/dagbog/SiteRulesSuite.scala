@@ -329,7 +329,7 @@ class SiteRulesSuite extends CatsEffectSuite:
   // --- Input pattern collection tests ---
 
   test("collectInputPatterns extracts globs from Match, LoadAll, BuildTags") {
-    val builder = for
+    val builder  = for
       _ <- SiteRules.match_("posts/*.md")(Route.SetExtension("html"), Compiler.copy)
       _ <- SiteRules.loadAll("data/*.json")
       _ <- SiteRules.buildTags("posts/*.md", "tags/*.html")
@@ -341,7 +341,7 @@ class SiteRulesSuite extends CatsEffectSuite:
   }
 
   test("collectInputPatterns includes template paths and derived directory globs") {
-    val builder = for
+    val builder  = for
       tags <- SiteRules.buildTags("posts/*.md", "tags/*.html")
       _    <- SiteRules.match_("posts/*.md")(tags)(
                 Route.SetExtension("html"),
@@ -358,9 +358,9 @@ class SiteRulesSuite extends CatsEffectSuite:
   }
 
   test("collectInputPatterns excludes non-input fields like capturePattern") {
-    val builder = for
-      _ <- SiteRules.buildTags("posts/*.md", "tags/*.html")
-    yield ()
+    val builder  =
+      for _ <- SiteRules.buildTags("posts/*.md", "tags/*.html")
+      yield ()
     val graph    = SiteRules.buildGraph(builder)
     val patterns = Dagbog.collectInputPatterns(graph)
     assert(!patterns.contains("tags/*.html"))
@@ -419,10 +419,10 @@ class SiteRulesSuite extends CatsEffectSuite:
 
   test("createTagPages with match refs produces edges from all deps") {
     val builder = for
-      tags  <- SiteRules.buildTags("posts/*", "tags/*.html")
-      a     <- SiteRules.match_("posts/*")(Route.SetExtension("html"), Compiler.copy)
-      b     <- SiteRules.match_("extras/*")(Route.SetExtension("html"), Compiler.copy)
-      _     <- SiteRules.createTagPages(tags)(a, b)((_, _, _) => IO.pure(Item("", "", Metadata.empty)))
+      tags <- SiteRules.buildTags("posts/*", "tags/*.html")
+      a    <- SiteRules.match_("posts/*")(Route.SetExtension("html"), Compiler.copy)
+      b    <- SiteRules.match_("extras/*")(Route.SetExtension("html"), Compiler.copy)
+      _    <- SiteRules.createTagPages(tags)(a, b)((_, _, _) => IO.pure(Item("", "", Metadata.empty)))
     yield ()
     val graph   = SiteRules.buildGraph(builder)
     assertEquals(graph.nodes.size, 4)
@@ -449,4 +449,94 @@ class SiteRulesSuite extends CatsEffectSuite:
     val result    = Dagbog.checkBinaries(fakeGraph).attempt.unsafeRunSync()(cats.effect.unsafe.IORuntime.global)
     assert(result.isLeft)
     assert(result.left.exists(_.getMessage.contains("nonexistent_binary_xyz_12345")))
+  }
+
+  // --- Compiler.exec tests ---
+
+  test("Compiler.exec pipes body through cat") {
+    val compiler = Compiler.exec("cat")
+    val item     = Item("test.txt", "hello world", Metadata.empty)
+    compiler.run(item).map { result =>
+      assertEquals(result.body, "hello world")
+      assertEquals(result.identifier, "test.txt")
+    }
+  }
+
+  test("Compiler.exec tracks binary requirement") {
+    val compiler = Compiler.exec("cat")
+    assertEquals(compiler.binaries, Set("cat"))
+  }
+
+  // --- Compiler.copy tests ---
+
+  test("Compiler.copy[ByteVector] round-trip preserves bytes") {
+    import scodec.bits.ByteVector
+    val bytes    = ByteVector(0x00, 0x01, 0xff.toByte, 0x80.toByte, 0x7f)
+    val item     = Item("test.bin", bytes, Metadata.empty)
+    val compiler = Compiler.copy[ByteVector]
+    compiler.run(item).map { result =>
+      assertEquals(result.body, bytes)
+      assertEquals(result.identifier, "test.bin")
+    }
+  }
+
+  test("Compiler.copy has no binary requirements") {
+    assertEquals(Compiler.copy[String].binaries, Set.empty[String])
+  }
+
+  // --- matchWith tests ---
+
+  test("matchWith builder produces correct node") {
+    import scodec.bits.ByteVector
+    val builder = SiteRules.matchWith("images/*")(Route.Identity, Compiler.copy[ByteVector])
+    val graph   = SiteRules.buildGraph(builder.void)
+    assertEquals(graph.nodes.size, 1)
+    assert(graph.nodes.contains("matchWith_0"))
+  }
+
+  test("matchWith copies binary files correctly") {
+    import scodec.bits.ByteVector
+    withTempDirs { (src, out) =>
+      val binaryContent = Array[Byte](0x89.toByte, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0xff.toByte)
+      for
+        _       <- files.createDirectories(src / "images")
+        _       <- fs2.Stream.chunk(fs2.Chunk.array(binaryContent)).through(files.writeAll(src / "images" / "test.bin")).compile.drain
+        runtime <- SiteRuntime.create(src, out)
+        graph    = SiteRules.buildGraph {
+                     SiteRules.matchWith("images/*")(Route.Identity, Compiler.copy[ByteVector]).void
+                   }
+        visitor  = new SiteRulesVisitor(runtime, logger)
+        _       <- DagVisitor.runConcurrent(visitor)(graph)
+        result  <- files.readAll(out / "images" / "test.bin").compile.to(fs2.Chunk)
+      yield assertEquals(result.toArray.toList, binaryContent.toList)
+    }
+  }
+
+  test("collectBinaries includes MatchWith binaries") {
+    import scodec.bits.ByteVector
+    val builder  = for
+      _ <- SiteRules.match_("posts/*")(Route.SetExtension("html"), Compiler.pandoc())
+      _ <- SiteRules.matchWith("images/*")(Route.Identity, Compiler.execBinary("convert"))
+    yield ()
+    val graph    = SiteRules.buildGraph(builder)
+    val binaries = Dagbog.collectBinaries(graph)
+    assert(binaries.contains("pandoc"))
+    assert(binaries.contains("convert"))
+  }
+
+  test("collectInputPatterns includes MatchWith globs") {
+    import scodec.bits.ByteVector
+    val builder  = for
+      _ <- SiteRules.match_("posts/*.md")(Route.SetExtension("html"), Compiler.copy)
+      _ <- SiteRules.matchWith("images/*")(Route.Identity, Compiler.copy[ByteVector])
+    yield ()
+    val graph    = SiteRules.buildGraph(builder)
+    val patterns = Dagbog.collectInputPatterns(graph)
+    assert(patterns.contains("posts/*.md"))
+    assert(patterns.contains("images/*"))
+  }
+
+  test("actionLabel for MatchWith") {
+    val action = RuleAction.MatchWith("images/*", Route.Identity, Set.empty, _ => IO.unit)
+    assertEquals(SiteRules.actionLabel(action), "matchWith images/*")
   }

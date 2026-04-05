@@ -4,9 +4,11 @@ tags: blog
 og-description: An introductory post for the example blog
 ---
 
+<!--start-teaser-->
 Welcome to the example blog! This is a minimal site built with
 [dagbog](https://github.com/andimiller/dagbog), a static site generator
 library for Scala 3.
+<!--end-teaser-->
 
 ## What is dagbog?
 

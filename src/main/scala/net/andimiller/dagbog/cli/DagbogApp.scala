@@ -53,8 +53,7 @@ abstract class DagbogApp(
               .serve(outPath, server.host, server.port, Some(topic))
               .use { _ =>
                 IO.println("Watching for changes...") *>
-                  Watcher.watchAndRebuild(cfg, Dagbog.build(cfg)(rules), Some(topic), inputPatterns)
-                    .compile.drain.background.useForever
+                  Watcher.watchAndRebuild(cfg, Dagbog.build(cfg)(rules), Some(topic), inputPatterns).compile.drain.background.useForever
               }
         }
     }

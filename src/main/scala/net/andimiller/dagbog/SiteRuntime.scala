@@ -2,7 +2,7 @@ package net.andimiller.dagbog
 
 import cats.effect.{IO, Ref}
 import cats.syntax.all.*
-import fs2.{Stream, text}
+import fs2.{Chunk, Stream, text}
 import fs2.io.file.{Files, Path}
 
 class SiteRuntime private (
@@ -33,11 +33,11 @@ class SiteRuntime private (
     )
 
   private def loadItem(relPath: String): IO[Item[String]] =
+    loadItemWith[String](relPath)
+
+  private[dagbog] def loadItemWith[T](relPath: String)(using reader: ItemReader[T]): IO[Item[T]] =
     val filePath = srcPath / relPath
-    for
-      content <- files.readUtf8(filePath).compile.string
-      parsed  <- Metadata.parse(content)
-    yield Item(relPath, parsed._2, parsed._1)
+    reader.read(filePath)(using files).map { case (meta, body) => Item(relPath, body, meta) }
 
   private def listFiles(glob: String): IO[List[Path]] =
     val (dir, pattern) = glob.lastIndexOf('/') match
@@ -72,9 +72,11 @@ class SiteRuntime private (
     }.flatten
 
   private def writeOutput(relPath: String, content: String): IO[Unit] =
+    writeOutputWith[String](relPath, content)
+
+  private[dagbog] def writeOutputWith[T](relPath: String, content: T)(using writer: ItemWriter[T]): IO[Unit] =
     val target = outPath / relPath
-    target.parent.fold(IO.unit)(files.createDirectories(_)) >>
-      Stream.emit(content).through(files.writeUtf8(target)).compile.drain
+    writer.write(target, content)(using files)
 
   private def getOrLoadItem(relPath: String): IO[Item[String]] =
     compiledItems.get.map(_.get(relPath)).flatMap {
@@ -85,7 +87,7 @@ class SiteRuntime private (
   private def storeItem(key: String, item: Item[String]): IO[Unit] =
     compiledItems.update(_ + (key -> item))
 
-  def runMatch(glob: String, route: Route, compiler: Compiler[String]): IO[List[Item[String]]] =
+  def runMatch(glob: String, route: Route, compiler: Compiler[String, String]): IO[List[Item[String]]] =
     val rule = s"match($glob)"
     for
       matched <- listFiles(glob)
@@ -102,6 +104,23 @@ class SiteRuntime private (
                    yield routed
                  }
     yield items
+
+  def runMatchWith[I, O](glob: String, route: Route, compiler: Compiler[I, O])(using ItemReader[I], ItemWriter[O]): IO[Unit] =
+    val rule = s"matchWith($glob)"
+    for
+      matched <- listFiles(glob)
+      _       <- matched.parTraverse { file =>
+                   val relPath    = srcPath.relativize(file).toString
+                   val outRelPath = route(relPath)
+                   for
+                     item     <- loadItemWith[I](relPath)
+                     compiled <- compiler.run(item)
+                     routed    = compiled.copy(identifier = outRelPath, sourceIdentifier = Some(relPath))
+                     _        <- claimOutput(outRelPath, rule)
+                     _        <- writeOutputWith[O](outRelPath, routed.body)
+                   yield ()
+                 }
+    yield ()
 
   def runCreate(path: String, body: IO[Item[String]]): IO[Unit] =
     val rule = s"create($path)"
@@ -139,6 +158,16 @@ class SiteRuntime private (
         _    <- storeItem(outRelPath, item)
         _    <- claimOutput(outRelPath, rule)
         _    <- writeOutput(outRelPath, item.body)
+      yield ()
+    }
+
+  def runCreatePages(pages: List[(String, Item[String])]): IO[Unit] =
+    pages.traverse_ { case (path, item) =>
+      val rule = s"createPages($path)"
+      for
+        _ <- storeItem(path, item)
+        _ <- claimOutput(path, rule)
+        _ <- writeOutput(path, item.body)
       yield ()
     }
 

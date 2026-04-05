@@ -4,8 +4,10 @@ tags: scala, functional programming
 og-description: A brief case for functional programming in Scala
 ---
 
+<!--start-teaser-->
 Functional programming brings clarity and safety to codebases. Here is why
 it matters.
+<!--end-teaser-->
 
 ## Referential Transparency
 

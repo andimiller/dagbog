@@ -46,18 +46,26 @@ object Dagbog:
         case false => IO.unit
 
   def collectBinaries(graph: DataGraph[String, RuleAction, Unit]): Set[String] =
-    graph.nodeMap.values.collect { case m: RuleAction.Match => m.binaries }.foldLeft(Set.empty[String])(_ ++ _)
+    graph.nodeMap.values
+      .collect {
+        case m: RuleAction.Match     => m.binaries
+        case m: RuleAction.MatchWith => m.binaries
+      }
+      .foldLeft(Set.empty[String])(_ ++ _)
 
   private def checkBinary(name: String): IO[Boolean] =
     IO.blocking { new ProcessBuilder("which", name).start().waitFor() == 0 }
 
   def collectInputPatterns(graph: DataGraph[String, RuleAction, Unit]): Set[String] =
-    val globs = graph.nodeMap.values.collect {
-      case m: RuleAction.Match     => Set(m.glob)
-      case l: RuleAction.LoadAll   => Set(l.glob)
-      case b: RuleAction.BuildTags => Set(b.glob)
-    }.foldLeft(Set.empty[String])(_ ++ _)
-    val templates = graph.nodeMap.values.collect { case m: RuleAction.Match => m.templates.toSet }.foldLeft(Set.empty[String])(_ ++ _)
+    val globs            = graph.nodeMap.values
+      .collect {
+        case m: RuleAction.Match     => Set(m.glob)
+        case m: RuleAction.MatchWith => Set(m.glob)
+        case l: RuleAction.LoadAll   => Set(l.glob)
+        case b: RuleAction.BuildTags => Set(b.glob)
+      }
+      .foldLeft(Set.empty[String])(_ ++ _)
+    val templates        = graph.nodeMap.values.collect { case m: RuleAction.Match => m.templates.toSet }.foldLeft(Set.empty[String])(_ ++ _)
     val templateDirGlobs = templates.flatMap { t =>
       val idx = t.lastIndexOf('/')
       if idx >= 0 then Some(t.substring(0, idx) + "/*") else None

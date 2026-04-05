@@ -2,7 +2,7 @@
 $for(posts)$
   <li>
     <a href="$url$">$title$</a>
-    $if(og-description)$<span class="description"> - $og-description$</span>$endif$
+    $if(teaser)$<div class="teaser">$teaser$</div>$endif$
   </li>
 $endfor$
 </ul>

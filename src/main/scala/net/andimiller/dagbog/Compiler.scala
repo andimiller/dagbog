@@ -3,29 +3,32 @@ package net.andimiller.dagbog
 import cats.Monoid
 import cats.effect.IO
 import cats.syntax.all.*
-import fs2.Stream
+import fs2.{Chunk, Stream}
 import fs2.io.file.{Files as Fs2Files, Path as Fs2Path}
+import scodec.bits.ByteVector
 
-/** A Compiler reads an Item and produces a new Item. Compilers compose via flatMap to form pipelines. The Set[String] tracks required CLI
-  * binaries.
+import java.nio.charset.StandardCharsets
+
+/** A Compiler reads an Item[I] and produces a new Item[O]. Compilers compose via flatMap to form pipelines. The Set[String] tracks required
+  * CLI binaries.
   */
-opaque type Compiler[A] = (Set[String], Item[String] => IO[Item[A]])
+opaque type Compiler[I, O] = (Set[String], Item[I] => IO[Item[O]])
 
 object Compiler:
-  extension [A](c: Compiler[A])
-    def run(item: Item[String]): IO[Item[A]] = c._2(item)
+  extension [I, O](c: Compiler[I, O])
+    def run(item: Item[I]): IO[Item[O]] = c._2(item)
 
     def binaries: Set[String] = c._1
 
-    def map[B](f: A => B): Compiler[B] =
+    def map[B](f: O => B): Compiler[I, B] =
       (c._1, item => c._2(item).map(_.mapBody(f)))
 
-    def flatMap[B](f: Item[A] => IO[Item[B]]): Compiler[B] =
+    def flatMap[B](f: Item[O] => IO[Item[B]]): Compiler[I, B] =
       (c._1, item => c._2(item).flatMap(f))
 
-  extension (c: Compiler[String])
+  extension (c: Compiler[String, String])
     /** Apply a template file to this compiler's output */
-    def applyTemplate(templatePath: String, ctx: Context)(using site: SiteEnv): Compiler[String] =
+    def applyTemplate(templatePath: String, ctx: Context)(using site: SiteEnv): Compiler[String, String] =
       (
         c._1,
         item =>
@@ -37,7 +40,7 @@ object Compiler:
       )
 
     /** Treat the item's body as a template and apply it with the given context */
-    def applyAsTemplate(ctx: Context)(using site: SiteEnv): Compiler[String] =
+    def applyAsTemplate(ctx: Context)(using site: SiteEnv): Compiler[String, String] =
       (
         c._1,
         item =>
@@ -49,7 +52,7 @@ object Compiler:
       )
 
     /** Relativize URLs in the output */
-    def relativizeUrls: Compiler[String] =
+    def relativizeUrls: Compiler[String, String] =
       (
         c._1,
         item =>
@@ -59,25 +62,25 @@ object Compiler:
           yield compiled.copy(body = result)
       )
 
-  /** Monoid for sequential composition of Compiler[String] pipelines */
-  given Monoid[Compiler[String]] with
-    def empty: Compiler[String]                                             = Compiler.copy
-    def combine(x: Compiler[String], y: Compiler[String]): Compiler[String] =
+  /** Monoid for sequential composition of Compiler[String, String] pipelines */
+  given Monoid[Compiler[String, String]] with
+    def empty: Compiler[String, String]                                                             = Compiler.copy
+    def combine(x: Compiler[String, String], y: Compiler[String, String]): Compiler[String, String] =
       (x._1 ++ y._1, item => x._2(item).flatMap(y._2))
 
-  /** Copy a file as-is (binary copy) */
-  val copy: Compiler[String] = (Set.empty, item => IO.pure(item))
+  /** Copy a file as-is (pass through unchanged) */
+  def copy[T]: Compiler[T, T] = (Set.empty, item => IO.pure(item))
 
   /** Read the source file body (stripping frontmatter) */
-  val getResourceBody: Compiler[String] = (Set.empty, item => IO.pure(item)) // body is already loaded with frontmatter stripped
+  val getResourceBody: Compiler[String, String] = (Set.empty, item => IO.pure(item))
 
   /** Create an item from a string body (for create rules) */
-  def makeItem(body: String): Compiler[String] = (Set.empty, item => IO.pure(item.copy(body = body)))
+  def makeItem(body: String): Compiler[String, String] = (Set.empty, item => IO.pure(item.copy(body = body)))
 
   /** Compile markdown to HTML via pandoc */
   def pandoc(
       options: Pandoc.Options = Pandoc.defaultOptions
-  ): Compiler[String] =
+  ): Compiler[String, String] =
     (
       Set("pandoc"),
       item =>
@@ -87,7 +90,7 @@ object Compiler:
     )
 
   /** Compile SCSS to CSS via sass CLI */
-  def sass(using site: SiteEnv): Compiler[String] =
+  def sass(using site: SiteEnv): Compiler[String, String] =
     (
       Set("sass"),
       item =>
@@ -101,7 +104,7 @@ object Compiler:
   def mdoc(
       mdocVersion: String = "2.5.1",
       defaultScalaVersion: String = "3"
-  ): Compiler[String] =
+  ): Compiler[String, String] =
     (
       Set("cs"),
       item =>
@@ -128,7 +131,80 @@ object Compiler:
     )
 
   /** Read a CSS file */
-  val css: Compiler[String] = (Set.empty, item => IO.pure(item))
+  val css: Compiler[String, String] = (Set.empty, item => IO.pure(item))
+
+  /** Pipe item body through an external command's stdin/stdout as UTF-8 text */
+  def exec(command: String, args: String*): Compiler[String, String] =
+    (
+      Set(command),
+      item =>
+        IO.blocking {
+          val cmd     = command +: args.toList
+          val pb      = new ProcessBuilder(cmd*)
+          pb.redirectErrorStream(false)
+          val process = pb.start()
+
+          val os = process.getOutputStream
+          os.write(item.body.getBytes(StandardCharsets.UTF_8))
+          os.close()
+
+          val stdout   = new String(process.getInputStream.readAllBytes(), StandardCharsets.UTF_8)
+          val stderr   = new String(process.getErrorStream.readAllBytes(), StandardCharsets.UTF_8)
+          val exitCode = process.waitFor()
+          if exitCode != 0 then throw new RuntimeException(s"$command failed (exit $exitCode): $stderr")
+          item.copy(body = stdout)
+        }
+    )
+
+  /** Pipe item body bytes through an external command's stdin/stdout */
+  def execBinary(command: String, args: String*): Compiler[ByteVector, ByteVector] =
+    (
+      Set(command),
+      item =>
+        IO.blocking {
+          val cmd     = command +: args.toList
+          val pb      = new ProcessBuilder(cmd*)
+          pb.redirectErrorStream(false)
+          val process = pb.start()
+
+          val os = process.getOutputStream
+          os.write(item.body.toArray)
+          os.close()
+
+          val stdout   = process.getInputStream.readAllBytes()
+          val stderr   = new String(process.getErrorStream.readAllBytes(), StandardCharsets.UTF_8)
+          val exitCode = process.waitFor()
+          if exitCode != 0 then throw new RuntimeException(s"$command failed (exit $exitCode): $stderr")
+          item.copy(body = ByteVector.view(stdout))
+        }
+    )
+
+  /** Pipe item body through an external command that operates on file paths (e.g. ImageMagick, ffmpeg). Writes input to a temp file, runs
+    * the command with args derived from input/output paths, reads output.
+    */
+  def execBinaryFile(command: String)(args: Fs2Path => List[String])(using site: SiteEnv): Compiler[ByteVector, ByteVector] =
+    (
+      Set(command),
+      item =>
+        val files = Fs2Files[IO]
+        files.tempDirectory.use { tmpDir =>
+          val inputFile  = tmpDir / "input"
+          val outputFile = tmpDir / "output"
+          for
+            _        <- Stream.chunk(Chunk.byteVector(item.body)).through(files.writeAll(inputFile)).compile.drain
+            cmd       = command +: args(inputFile)
+            _        <- IO.blocking {
+                          val pb       = new ProcessBuilder((cmd :+ outputFile.toString)*)
+                          pb.redirectErrorStream(false)
+                          val process  = pb.start()
+                          val stderr   = new String(process.getErrorStream.readAllBytes(), StandardCharsets.UTF_8)
+                          val exitCode = process.waitFor()
+                          if exitCode != 0 then throw new RuntimeException(s"$command failed (exit $exitCode): $stderr")
+                        }
+            outBytes <- files.readAll(outputFile).compile.to(Chunk)
+          yield item.copy(body = ByteVector.view(outBytes.toArray))
+        }
+    )
 
 /** Environment passed implicitly to compilers that need site-level access */
 trait SiteEnv:

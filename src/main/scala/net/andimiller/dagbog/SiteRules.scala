@@ -34,7 +34,7 @@ object SiteRules:
   // --- Smart constructors ---
 
   /** Match files with no dependencies */
-  def match_(glob: String)(route: Route, compiler: Compiler[String]): Builder[Ref[List[Item[String]]]] =
+  def match_(glob: String)(route: Route, compiler: Compiler[String, String]): Builder[Ref[List[Item[String]]]] =
     for
       id <- nextId("match")
       _  <- addNode(id, RuleAction.Match(glob, route, compiler, Nil, _ => Monoid[Context].empty, compiler.binaries))
@@ -43,7 +43,7 @@ object SiteRules:
   /** Match files with a dependency */
   def match_[A](glob: String)(dep: Ref[A])(
       route: Route,
-      compiler: Compiler[String],
+      compiler: Compiler[String, String],
       templates: List[String],
       ctxFactory: A => Context
   ): Builder[Ref[List[Item[String]]]] =
@@ -54,6 +54,15 @@ object SiteRules:
               RuleAction.Match(glob, route, compiler, templates, inputs => ctxFactory(inputs(dep).asInstanceOf[A]), compiler.binaries)
             )
       _  <- addEdge(dep, id)
+    yield id
+
+  /** Match files with custom reader/writer types */
+  def matchWith[I, O](
+      glob: String
+  )(route: Route, compiler: Compiler[I, O])(using reader: ItemReader[I], writer: ItemWriter[O]): Builder[Ref[Unit]] =
+    for
+      id <- nextId("matchWith")
+      _  <- addNode(id, RuleAction.MatchWith(glob, route, compiler.binaries, runtime => runtime.runMatchWith(glob, route, compiler)))
     yield id
 
   /** Build tag index from posts matching a glob */
@@ -117,6 +126,33 @@ object SiteRules:
       _  <- allDeps.toList.traverse_(d => addEdge(d, id))
     yield id
 
+  /** Create multiple pages with a single dependency */
+  def createPages[A](dep: Ref[A])(
+      factory: A => IO[List[(String, Item[String])]]
+  ): Builder[Ref[Unit]] =
+    for
+      id <- nextId("createPages")
+      _  <- addNode(id, RuleAction.CreatePages(inputs => factory(inputs(dep).asInstanceOf[A])))
+      _  <- addEdge(dep, id)
+    yield id
+
+  /** Create multiple pages with multiple same-typed dependencies, combined via Semigroup */
+  def createPages[A: Semigroup](dep: Ref[A], moreDeps: Ref[A]*)(
+      factory: A => IO[List[(String, Item[String])]]
+  ): Builder[Ref[Unit]] =
+    val allDeps = dep +: moreDeps
+    for
+      id <- nextId("createPages")
+      _  <- addNode(
+              id,
+              RuleAction.CreatePages(inputs =>
+                val combined = allDeps.map(d => inputs(d).asInstanceOf[A]).reduceLeft(Semigroup[A].combine)
+                factory(combined)
+              )
+            )
+      _  <- allDeps.toList.traverse_(d => addEdge(d, id))
+    yield id
+
   /** Build the DataGraph from a Builder */
   def buildGraph(builder: Builder[Unit]): DataGraph[String, RuleAction, Unit] =
     val initial = BuilderState(DataGraph.empty, 0)
@@ -135,14 +171,18 @@ object SiteRules:
 
   private[dagbog] def actionLabel(action: RuleAction): String = action match
     case RuleAction.Match(glob, _, _, _, _, _) => s"match $glob"
+    case RuleAction.MatchWith(glob, _, _, _)   => s"matchWith $glob"
     case RuleAction.Create(path, _)            => s"create $path"
     case RuleAction.LoadAll(glob)              => s"loadAll $glob"
     case RuleAction.BuildTags(glob, _)         => s"buildTags $glob"
-    case RuleAction.CreateTagPages(_, _)             => "createTagPages"
+    case RuleAction.CreateTagPages(_, _)       => "createTagPages"
+    case _: RuleAction.CreatePages             => "createPages"
 
   private def actionShape(action: RuleAction): MermaidShape = action match
-    case _: RuleAction.Match     => MermaidShape.Hexagon
-    case _: RuleAction.Create    => MermaidShape.Hexagon
-    case _: RuleAction.LoadAll   => MermaidShape.Round
-    case _: RuleAction.BuildTags => MermaidShape.Round
+    case _: RuleAction.Match          => MermaidShape.Hexagon
+    case _: RuleAction.MatchWith      => MermaidShape.Hexagon
+    case _: RuleAction.Create         => MermaidShape.Hexagon
+    case _: RuleAction.LoadAll        => MermaidShape.Round
+    case _: RuleAction.BuildTags      => MermaidShape.Round
     case _: RuleAction.CreateTagPages => MermaidShape.Hexagon
+    case _: RuleAction.CreatePages    => MermaidShape.Hexagon

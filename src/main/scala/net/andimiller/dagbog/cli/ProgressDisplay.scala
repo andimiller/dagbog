@@ -28,15 +28,17 @@ class ProgressDisplay(
     }
 
   private def buildLine(status: Map[String, NodeStatus]): String =
-    layers.map { layer =>
-      layer.map { nodeId =>
-        status.getOrElse(nodeId, NodeStatus.Waiting) match
-          case NodeStatus.Waiting  => "○"
-          case NodeStatus.Running  => fansi.Color.Full(208)("●").render
-          case NodeStatus.Finished => fansi.Color.Green("●").render
-          case NodeStatus.Failed   => fansi.Color.Red("●").render
-      }.mkString
-    }.mkString(" ")
+    layers
+      .map { layer =>
+        layer.map { nodeId =>
+          status.getOrElse(nodeId, NodeStatus.Waiting) match
+            case NodeStatus.Waiting  => "○"
+            case NodeStatus.Running  => fansi.Color.Full(208)("●").render
+            case NodeStatus.Finished => fansi.Color.Green("●").render
+            case NodeStatus.Failed   => fansi.Color.Red("●").render
+        }.mkString
+      }
+      .mkString(" ")
 
 class ProgressVisitor(
     inner: SimpleDagVisitor[IO, String, RuleAction, Any, Unit],
@@ -55,10 +57,10 @@ class ProgressVisitor(
         .onError(_ => updateStatus(id, NodeStatus.Failed) >> display.render)
 
 private def topoLayers(graph: DataGraph[String, RuleAction, Unit]): Vector[Vector[String]] =
-  val allNodes  = graph.nodes
-  var inDegree  = allNodes.map(n => n -> graph.inbound(n).size).toMap
-  var assigned  = Set.empty[String]
-  val layers    = Vector.newBuilder[Vector[String]]
+  val allNodes = graph.nodes
+  var inDegree = allNodes.map(n => n -> graph.inbound(n).size).toMap
+  var assigned = Set.empty[String]
+  val layers   = Vector.newBuilder[Vector[String]]
 
   while assigned.size < allNodes.size do
     val layer = allNodes.filter(n => !assigned(n) && inDegree(n) == 0).toVector.sorted

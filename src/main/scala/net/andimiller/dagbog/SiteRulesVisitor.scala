@@ -21,6 +21,9 @@ class SiteRulesVisitor(runtime: SiteRuntime, logger: Logger[IO]) extends SimpleD
         val fullCompiler = templates.foldLeft(compiler)((c, t) => c.applyTemplate(t, ctx))
         runtime.runMatch(glob, route, fullCompiler)
 
+      case RuleAction.MatchWith(_, _, _, runner) =>
+        runner(runtime)
+
       case RuleAction.Create(path, factory) =>
         factory(inputs).flatMap { item =>
           runtime.runCreate(path, IO.pure(item))
@@ -39,3 +42,6 @@ class SiteRulesVisitor(runtime: SiteRuntime, logger: Logger[IO]) extends SimpleD
         val lookup       = routedItems.map(i => i.sourceIdentifier.getOrElse(i.identifier) -> i).toMap
         val remappedTags = tags.remap(lookup)
         runtime.runCreateTagPages(remappedTags, (tag, posts) => handler(remappedTags, tag, posts))
+
+      case RuleAction.CreatePages(factory) =>
+        factory(inputs).flatMap(runtime.runCreatePages)

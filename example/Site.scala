@@ -12,28 +12,36 @@ import net.andimiller.dagbog.cli.DagbogApp
 
 object Site extends DagbogApp("blog", "Example Blog"):
 
+  val feedConfig = FeedConfiguration(
+    title = "Example Blog",
+    description = "A blog built with dagbog",
+    authorName = "Example Author",
+    authorEmail = "author@example.com",
+    root = "https://example.com"
+  )
+
   def rules: SiteEnv ?=> SiteRules.Builder[Unit] = for
     // Build tag index from posts
     tags <- SiteRules.buildTags("posts/*.md", "tags/*.html")
 
-    // Posts: pandoc + post.html + default.html (depends on tags for tagsField context)
+    // Posts: extract teaser + pandoc + templates (depends on tags for tagsField context)
     posts <- SiteRules.match_("posts/*.md")(tags)(
       Route.SetExtension("html"),
       Compiler.pandoc(),
       List("templates/post.html", "templates/default.html"),
-      (t: Tags) => Context.dateFromFilename("date", "yyyy-MM-dd")
+      (t: Tags) => Context.dateField("date", "yyyy-MM-dd")
         |+| Context.tagsField("tags", t)
         |+| Context.default
     )
 
-    // Mdoc posts: mdoc -> pandoc + templates (depends on tags)
+    // Mdoc posts: mdoc -> extract teaser + pandoc + templates (depends on tags)
     mdocPosts <- SiteRules.match_("mdoc-posts/*.md")(tags)(
       Route.Custom(path =>
         Route.SetExtension("html")(path.replace("mdoc-posts/", "posts/"))
       ),
       Compiler.mdoc() |+| Compiler.pandoc(),
       List("templates/post.html", "templates/default.html"),
-      (t: Tags) => Context.dateFromFilename("date", "yyyy-MM-dd")
+      (t: Tags) => Context.dateField("date", "yyyy-MM-dd")
         |+| Context.tagsField("tags", t)
         |+| Context.default
     )
@@ -41,7 +49,7 @@ object Site extends DagbogApp("blog", "Example Blog"):
     // Tag pages (depends on posts and mdocPosts for routed identifiers)
     _ <- SiteRules.createTagPages(tags)(posts, mdocPosts) { (tagsVal, tag, posts) =>
       val ctx = Context.const("title", tag)
-        |+| Context.list("posts", Context.default, posts)
+        |+| Context.list("posts", Context.teaserField("teaser") |+| Context.default, posts)
         |+| Context.default
       val compiler =
         Compiler.makeItem("")
@@ -55,9 +63,9 @@ object Site extends DagbogApp("blog", "Example Blog"):
 
     // Archive page listing all posts
     _ <- SiteRules.create("posts.html")(posts, mdocPosts) { allPosts =>
-      val sortedPosts = allPosts.sortBy(_.identifier).reverse
+      val sortedPosts = ItemSort.recentFirst(allPosts)
       val archiveCtx = Context.const("title", "Archive")
-        |+| Context.list("posts", Context.default, sortedPosts)
+        |+| Context.list("posts", Context.teaserField("teaser") |+| Context.default, sortedPosts)
         |+| Context.default
       Compiler.makeItem("")
         .applyTemplate("templates/archive.html", archiveCtx)
@@ -67,9 +75,8 @@ object Site extends DagbogApp("blog", "Example Blog"):
 
     // Homepage with recent posts
     _ <- SiteRules.create("index.html")(posts, mdocPosts) { allPosts =>
-      val sortedPosts = allPosts.sortBy(_.identifier).reverse
-      val recentPosts = sortedPosts.take(5)
-      val homeCtx = Context.list("posts", Context.default, recentPosts)
+      val recentPosts = ItemSort.recentFirst(allPosts).take(5)
+      val homeCtx = Context.list("posts", Context.teaserField("teaser") |+| Context.default, recentPosts)
         |+| Context.default
       Compiler.makeItem("")
         .applyTemplate("templates/index.html", homeCtx)
@@ -77,6 +84,13 @@ object Site extends DagbogApp("blog", "Example Blog"):
         .run(Item("index.html", "", Metadata.empty))
     }
 
-    // Copy images (no deps, runs in parallel)
-    _ <- SiteRules.match_("images/*")(Route.Identity, Compiler.copy)
+    // Atom feed
+    _ <- SiteRules.create("atom.xml")(posts, mdocPosts) { allPosts =>
+      val sorted = ItemSort.recentFirst(allPosts).take(20)
+      val xml = Feed.renderAtom(feedConfig, sorted, "atom.xml")
+      IO.pure(Item("atom.xml", """<?xml version="1.0" encoding="UTF-8"?>""" + "\n" + xml.toString, Metadata.empty))
+    }
+
+    // Copy images as binary (no deps, runs in parallel)
+    _ <- SiteRules.matchWith("images/*")(Route.Identity, Compiler.copy[ByteVector])
   yield ()

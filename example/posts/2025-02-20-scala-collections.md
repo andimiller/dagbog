@@ -4,8 +4,10 @@ tags: scala, programming
 og-description: Useful patterns for working with Scala collections
 ---
 
+<!--start-teaser-->
 Scala's collections library is one of its strongest features. Here are a few
 patterns I find useful.
+<!--end-teaser-->
 
 ## Grouping and Folding
 
