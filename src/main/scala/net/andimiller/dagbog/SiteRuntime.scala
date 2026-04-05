@@ -43,12 +43,17 @@ class SiteRuntime private (
     val (dir, pattern) = glob.lastIndexOf('/') match
       case -1  => (srcPath, glob)
       case idx => (srcPath / glob.substring(0, idx), glob.substring(idx + 1))
-    files.exists(dir).flatMap:
-      case false => IO.pure(Nil)
-      case true  =>
-        files.list(dir, pattern)
-          .evalFilter(files.isRegularFile(_))
-          .compile.toList.map(_.sortBy(_.toString))
+    files
+      .exists(dir)
+      .flatMap:
+        case false => IO.pure(Nil)
+        case true  =>
+          files
+            .list(dir, pattern)
+            .evalFilter(files.isRegularFile(_))
+            .compile
+            .toList
+            .map(_.sortBy(_.toString))
 
   private def claimOutput(outRelPath: String, rule: String): IO[Unit] =
     outputClaims.modify { claims =>

@@ -30,9 +30,11 @@ object Dagbog:
 
   def clean(config: SiteConfig): IO[Unit] =
     val outPath = Path(config.outputDir).absolute.normalize
-    Files[IO].exists(outPath).flatMap:
-      case true  => Files[IO].deleteRecursively(outPath)
-      case false => IO.unit
+    Files[IO]
+      .exists(outPath)
+      .flatMap:
+        case true  => Files[IO].deleteRecursively(outPath)
+        case false => IO.unit
 
   def collectBinaries(graph: DataGraph[String, RuleAction, Unit]): Set[String] =
     graph.nodeMap.values.collect { case m: RuleAction.Match => m.binaries }.foldLeft(Set.empty[String])(_ ++ _)

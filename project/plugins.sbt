@@ -1,1 +1,1 @@
-// intentionally empty - no plugins needed yet
+addSbtPlugin("org.scalameta" % "sbt-scalafmt" % "2.5.6")

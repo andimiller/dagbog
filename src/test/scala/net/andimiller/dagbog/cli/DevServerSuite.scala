@@ -17,7 +17,7 @@ import scala.concurrent.duration.*
 class DevServerSuite extends CatsEffectSuite:
   given LoggerFactory[IO] = Slf4jFactory.create[IO]
 
-  private val files                      = Files[IO]
+  private val files                             = Files[IO]
   private val clientR: Resource[IO, Client[IO]] = EmberClientBuilder.default[IO].build
 
   private def withTempDir(f: Path => IO[Unit]): IO[Unit] =
