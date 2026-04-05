@@ -210,3 +210,72 @@ class TemplateSuite extends CatsEffectSuite:
     val result   = Template.parse(template)
     assert(result.isRight, s"Parse failed: $result")
   }
+
+  // --- Function call tests ---
+
+  test("parse function call with string literal arg") {
+    val result = Template.parse("""$fn("hello")$""")
+    assert(result.isRight, s"Parse failed: $result")
+    assertEquals(result, Right(List(TemplateExpr.FunctionCall("fn", List(FunctionArg.Literal("hello"))))))
+  }
+
+  test("parse function call with var ref arg") {
+    val result = Template.parse("$fn(title)$")
+    assert(result.isRight, s"Parse failed: $result")
+    assertEquals(result, Right(List(TemplateExpr.FunctionCall("fn", List(FunctionArg.VarRef("title"))))))
+  }
+
+  test("parse function call with no args") {
+    val result = Template.parse("$fn()$")
+    assert(result.isRight, s"Parse failed: $result")
+    assertEquals(result, Right(List(TemplateExpr.FunctionCall("fn", Nil))))
+  }
+
+  test("parse function call with multiple args") {
+    val result = Template.parse("""$fn("a", b)$""")
+    assert(result.isRight, s"Parse failed: $result")
+    assertEquals(
+      result,
+      Right(List(TemplateExpr.FunctionCall("fn", List(FunctionArg.Literal("a"), FunctionArg.VarRef("b")))))
+    )
+  }
+
+  test("render function call with registered function") {
+    val fns: TemplateFunctions = Map("reverse" -> TemplateFunction.stringFn(_.reverse))
+    val exprs                  = Template.parse("""$reverse("hello")$""").toOption.get
+    Template.render(exprs, Context.default, emptyItem, noPartials, fns).map { result =>
+      assertEquals(result, "olleh")
+    }
+  }
+
+  test("render function call with var ref arg") {
+    val fns: TemplateFunctions = Map("reverse" -> TemplateFunction.stringFn(_.reverse))
+    val ctx                    = Context.const("title", "world")
+    val exprs                  = Template.parse("$reverse(title)$").toOption.get
+    Template.render(exprs, ctx, emptyItem, noPartials, fns).map { result =>
+      assertEquals(result, "dlrow")
+    }
+  }
+
+  test("render unknown function returns empty string") {
+    val exprs = Template.parse("""$unknown("test")$""").toOption.get
+    Template.render(exprs, Context.default, emptyItem, noPartials, Map.empty).map { result =>
+      assertEquals(result, "")
+    }
+  }
+
+  test("render daysSince function with ISO date") {
+    val fns: TemplateFunctions = Map(
+      "daysSince" -> TemplateFunction.stringFn { dateStr =>
+        val date = java.time.LocalDate.parse(dateStr)
+        val days = java.time.temporal.ChronoUnit.DAYS.between(date, java.time.LocalDate.now())
+        days.toString
+      }
+    )
+    val today                  = java.time.LocalDate.now()
+    val tenDaysAgo             = today.minusDays(10).toString
+    val exprs                  = Template.parse(s"""This post was written $$daysSince("$tenDaysAgo")$$ days ago.""").toOption.get
+    Template.render(exprs, Context.default, emptyItem, noPartials, fns).map { result =>
+      assertEquals(result, "This post was written 10 days ago.")
+    }
+  }

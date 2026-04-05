@@ -15,12 +15,12 @@ case class SiteConfig(
 )
 
 object Dagbog:
-  def build(config: SiteConfig)(rules: SiteEnv ?=> SiteRules.Builder[Unit]): IO[Unit] =
+  def build(config: SiteConfig, functions: TemplateFunctions = Map.empty)(rules: SiteEnv ?=> SiteRules.Builder[Unit]): IO[Unit] =
     val srcPath = Path(config.sourceDir).absolute.normalize
     val outPath = Path(config.outputDir).absolute.normalize
     for
       _          <- Files[IO].createDirectories(outPath)
-      runtime    <- SiteRuntime.create(srcPath, outPath)
+      runtime    <- SiteRuntime.create(srcPath, outPath, functions)
       graph       = SiteRules.buildGraph(rules(using runtime.siteEnv))
       _          <- checkBinaries(graph)
       statusRef  <- Ref.of[IO, Map[String, NodeStatus]](graph.nodes.map(_ -> NodeStatus.Waiting).toMap)

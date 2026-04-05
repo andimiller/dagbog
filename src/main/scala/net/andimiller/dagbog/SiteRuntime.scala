@@ -10,7 +10,8 @@ class SiteRuntime private (
     val outPath: Path,
     templateCache: Ref[IO, Map[String, List[TemplateExpr]]],
     compiledItems: Ref[IO, Map[String, Item[String]]],
-    outputClaims: Ref[IO, Map[String, String]]
+    outputClaims: Ref[IO, Map[String, String]],
+    templateFunctions: TemplateFunctions
 ):
   private val files = Files[IO]
 
@@ -19,6 +20,7 @@ class SiteRuntime private (
     def outputDir: Path                                    = outPath
     def loadTemplate(path: String): IO[List[TemplateExpr]] =
       SiteRuntime.this.loadTemplate(path)
+    override def functions: TemplateFunctions               = templateFunctions
 
   private def loadTemplate(path: String): IO[List[TemplateExpr]] =
     templateCache.get.flatMap(_.get(path) match
@@ -172,9 +174,9 @@ class SiteRuntime private (
     }
 
 object SiteRuntime:
-  def create(srcPath: Path, outPath: Path): IO[SiteRuntime] =
+  def create(srcPath: Path, outPath: Path, functions: TemplateFunctions = Map.empty): IO[SiteRuntime] =
     for
       tc <- Ref.of[IO, Map[String, List[TemplateExpr]]](Map.empty)
       ci <- Ref.of[IO, Map[String, Item[String]]](Map.empty)
       oc <- Ref.of[IO, Map[String, String]](Map.empty)
-    yield new SiteRuntime(srcPath, outPath, tc, ci, oc)
+    yield new SiteRuntime(srcPath, outPath, tc, ci, oc, functions)

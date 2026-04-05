@@ -5,7 +5,7 @@ import com.monovore.decline.Opts
 import com.monovore.decline.effect.*
 import fs2.concurrent.Topic
 import fs2.io.file.Path
-import net.andimiller.dagbog.{Dagbog, SiteConfig, SiteEnv, SiteRules}
+import net.andimiller.dagbog.{Dagbog, SiteConfig, SiteEnv, SiteRules, TemplateFunctions}
 
 abstract class DagbogApp(
     name: String,
@@ -21,16 +21,18 @@ abstract class DagbogApp(
 
   def config: SiteConfig = SiteConfig()
 
+  def functions: TemplateFunctions = Map.empty
+
   override def main: Opts[IO[ExitCode]] =
     Commands.all.map {
       case Command.Build(common) =>
         val cfg = config.copy(sourceDir = common.sourceDir, outputDir = common.outputDir)
-        Dagbog.build(cfg)(rules).as(ExitCode.Success)
+        Dagbog.build(cfg, functions)(rules).as(ExitCode.Success)
 
       case Command.Serve(common, server) =>
         val cfg     = config.copy(sourceDir = common.sourceDir, outputDir = common.outputDir)
         val outPath = Path(cfg.outputDir).absolute.normalize
-        Dagbog.build(cfg)(rules) *>
+        Dagbog.build(cfg, functions)(rules) *>
           IO.println(s"Serving at http://${server.host}:${server.port}") *>
           DevServer.serve(outPath, server.host, server.port).useForever
 
@@ -47,13 +49,13 @@ abstract class DagbogApp(
         val graph         = SiteRules.buildGraph(rules(using dummySiteEnv))
         val inputPatterns = Dagbog.collectInputPatterns(graph)
         Topic[IO, Unit].flatMap { topic =>
-          Dagbog.build(cfg)(rules) *>
+          Dagbog.build(cfg, functions)(rules) *>
             IO.println(s"Serving at http://${server.host}:${server.port}") *>
             DevServer
               .serve(outPath, server.host, server.port, Some(topic))
               .use { _ =>
                 IO.println("Watching for changes...") *>
-                  Watcher.watchAndRebuild(cfg, Dagbog.build(cfg)(rules), Some(topic), inputPatterns).compile.drain.background.useForever
+                  Watcher.watchAndRebuild(cfg, Dagbog.build(cfg, functions)(rules), Some(topic), inputPatterns).compile.drain.background.useForever
               }
         }
     }

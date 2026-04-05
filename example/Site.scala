@@ -7,10 +7,19 @@
 
 import cats.effect.IO
 import cats.syntax.all.*
+import scodec.bits.ByteVector
 import net.andimiller.dagbog.*
 import net.andimiller.dagbog.cli.DagbogApp
 
 object Site extends DagbogApp("blog", "Example Blog"):
+
+  override def functions: TemplateFunctions = Map(
+    "daysSince" -> TemplateFunction.stringFn { dateStr =>
+      val date = java.time.LocalDate.parse(dateStr)
+      val days = java.time.temporal.ChronoUnit.DAYS.between(date, java.time.LocalDate.now())
+      days.toString
+    }
+  )
 
   val feedConfig = FeedConfiguration(
     title = "Example Blog",

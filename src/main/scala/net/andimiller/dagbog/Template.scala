@@ -4,6 +4,11 @@ import cats.effect.IO
 import cats.parse.{Parser, Parser0}
 import cats.parse.Parser.*
 import cats.syntax.all.*
+import io.circe.Json
+
+enum FunctionArg:
+  case Literal(value: String)
+  case VarRef(name: String)
 
 enum TemplateExpr:
   case Literal(text: String)
@@ -12,6 +17,7 @@ enum TemplateExpr:
   case For(field: String, body: List[TemplateExpr], separator: Option[List[TemplateExpr]])
   case Partial(path: String)
   case Body
+  case FunctionCall(name: String, args: List[FunctionArg])
 
 object Template:
   // --- Parser ---
@@ -41,6 +47,24 @@ object Template:
   private val partialExpr: Parser[TemplateExpr] =
     (dollar *> string("partial(\"") *> charsWhile(c => c != '"') <* string("\")") <* dollar).backtrack
       .map(TemplateExpr.Partial(_))
+
+  /** A quoted string literal argument: "..." */
+  private val quotedString: Parser[String] =
+    (char('"') *> charsWhile0(c => c != '"') <* char('"'))
+
+  /** A single function argument: quoted string or bare identifier (var ref) */
+  private val functionArg: Parser[FunctionArg] =
+    quotedString.map(FunctionArg.Literal(_)).backtrack |
+      ident.map(FunctionArg.VarRef(_))
+
+  /** Comma-separated argument list (possibly empty) */
+  private val functionArgList: Parser0[List[FunctionArg]] =
+    functionArg.repSep0(char(',').surroundedBy(charsWhile0(_ == ' ')))
+
+  /** $name(args...)$ — function call expression */
+  private val functionCallExpr: Parser[TemplateExpr] =
+    (dollar *> ident ~ (char('(') *> functionArgList <* char(')')) <* dollar).backtrack
+      .map { case (name, args) => TemplateExpr.FunctionCall(name, args) }
 
   /** $variable$ where variable is NOT a keyword - uses filter which backtracks on failure */
   private val variableExpr: Parser[TemplateExpr] =
@@ -83,7 +107,7 @@ object Template:
 
   /** A single template expression including structural ones */
   private lazy val templateExpr: Parser[TemplateExpr] =
-    escapedDollar.backtrack | partialExpr | bodyExpr | ifExpr.backtrack | forExpr.backtrack | variableExpr | literalText
+    escapedDollar.backtrack | partialExpr | bodyExpr | ifExpr.backtrack | forExpr.backtrack | functionCallExpr | variableExpr | literalText
 
   /** Body expressions inside if/for blocks */
   private lazy val bodyExprs: Parser0[List[TemplateExpr]] =
@@ -105,15 +129,17 @@ object Template:
       exprs: List[TemplateExpr],
       ctx: Context,
       item: Item[String],
-      loadTemplate: String => IO[List[TemplateExpr]]
+      loadTemplate: String => IO[List[TemplateExpr]],
+      functions: TemplateFunctions = Map.empty
   ): IO[String] =
-    exprs.traverse(renderExpr(_, ctx, item, loadTemplate)).map(_.mkString)
+    exprs.traverse(renderExpr(_, ctx, item, loadTemplate, functions)).map(_.mkString)
 
   private def renderExpr(
       expr: TemplateExpr,
       ctx: Context,
       item: Item[String],
-      loadTemplate: String => IO[List[TemplateExpr]]
+      loadTemplate: String => IO[List[TemplateExpr]],
+      functions: TemplateFunctions
   ): IO[String] =
     expr match
       case TemplateExpr.Literal(text) =>
@@ -136,13 +162,13 @@ object Template:
           .lookup(field, item)
           .flatMap:
             case Some(ContextValue.BoolVal(false)) =>
-              render(elseBranch, ctx, item, loadTemplate)
+              render(elseBranch, ctx, item, loadTemplate, functions)
             case Some(ContextValue.StringVal(""))  =>
-              render(elseBranch, ctx, item, loadTemplate)
+              render(elseBranch, ctx, item, loadTemplate, functions)
             case Some(_)                           =>
-              render(thenBranch, ctx, item, loadTemplate)
+              render(thenBranch, ctx, item, loadTemplate, functions)
             case None                              =>
-              render(elseBranch, ctx, item, loadTemplate)
+              render(elseBranch, ctx, item, loadTemplate, functions)
 
       case TemplateExpr.For(field, body, separator) =>
         ctx
@@ -152,7 +178,7 @@ object Template:
               items.zipWithIndex
                 .traverse { case (listItem, idx) =>
                   val combinedCtx = itemCtx |+| ctx
-                  render(body, combinedCtx, listItem, loadTemplate).map { rendered =>
+                  render(body, combinedCtx, listItem, loadTemplate, functions).map { rendered =>
                     if idx > 0 then
                       separator match
                         case Some(sepExprs) =>
@@ -170,4 +196,23 @@ object Template:
               IO.pure("")
 
       case TemplateExpr.Partial(path) =>
-        loadTemplate(path).flatMap(exprs => render(exprs, ctx, item, loadTemplate))
+        loadTemplate(path).flatMap(exprs => render(exprs, ctx, item, loadTemplate, functions))
+
+      case TemplateExpr.FunctionCall(name, args) =>
+        functions.get(name) match
+          case None     => IO.pure("")
+          case Some(fn) =>
+            args
+              .traverse {
+                case FunctionArg.Literal(v) => IO.pure(Json.fromString(v))
+                case FunctionArg.VarRef(n)  =>
+                  ctx.lookup(n, item).map {
+                    case Some(ContextValue.StringVal(v))  => Json.fromString(v)
+                    case Some(ContextValue.BoolVal(v))    => Json.fromBoolean(v)
+                    case Some(ContextValue.ListVal(_, _)) => Json.Null
+                    case None                             => Json.Null
+                  }
+              }
+              .map(resolved => Json.arr(resolved*))
+              .flatMap(fn.apply)
+              .map(TemplateFunction.renderResult)

@@ -1,5 +1,6 @@
 <article>
   $if(author)$<p class="author">By $author$</p>$endif$
+  $if(date)$<p class="date">This post was written $daysSince(date)$ days ago.</p>$endif$
   $body$
   $if(tags)$<p class="tags">Tags: $tags$</p>$endif$
 </article>

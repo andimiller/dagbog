@@ -35,7 +35,7 @@ object Compiler:
           for
             compiled  <- c._2(item)
             tmplExprs <- site.loadTemplate(templatePath)
-            rendered  <- Template.render(tmplExprs, ctx, compiled, site.loadTemplate)
+            rendered  <- Template.render(tmplExprs, ctx, compiled, site.loadTemplate, site.functions)
           yield compiled.copy(body = rendered)
       )
 
@@ -47,7 +47,7 @@ object Compiler:
           for
             compiled <- c._2(item)
             exprs    <- IO.fromEither(Template.parse(compiled.body).left.map(e => new RuntimeException(e)))
-            rendered <- Template.render(exprs, ctx, compiled, site.loadTemplate)
+            rendered <- Template.render(exprs, ctx, compiled, site.loadTemplate, site.functions)
           yield compiled.copy(body = rendered)
       )
 
@@ -211,3 +211,4 @@ trait SiteEnv:
   def sourceDir: Fs2Path
   def outputDir: Fs2Path
   def loadTemplate(path: String): IO[List[TemplateExpr]]
+  def functions: TemplateFunctions = Map.empty
